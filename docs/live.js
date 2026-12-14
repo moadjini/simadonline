@@ -1,0 +1,203 @@
+// The server identifies tabs by random visit secrets. Login tokens stay with Supabase.
+const campusLive=(()=>{
+ const key=crypto.randomUUID?.()||'offline',headers={'X-Visit':key,'Content-Type':'application/json'};
+ const pending=[],photos=new Map();
+ let finished=false,waiting=false,clock,cursor=0,lastPose='',lastPulse=0,rosterKey='',boardKey='',chain=Promise.resolve();
+ async function request(args,path='',bytes=null){
+    const res=await fetch('/live'+path,{method:'POST',headers:bytes?{'X-Visit':key,'Content-Type':'image/jpeg'}:headers,
+     body:bytes||JSON.stringify(args),signal:AbortSignal.timeout(bytes?25000:9000)});
+    if(!res.ok)throw Error((await res.json().catch(()=>null))?.error||'Unable to reach the shared campus.');
+    return res.headers.get('Content-Type')?.startsWith('image/')?res.blob():res.json()
+ }
+ function spawnPoint(inside,players){
+    const base=inside?classEntrance:campusStart;
+    const occupied=players.filter(p=>!!p.inside===inside&&p.user_id!==profile.id&&p.pose&&p.seat===null).map(p=>JSON.parse(p.pose));
+    const options=inside?[[0,0],[-2,-.3],[-3.7,0],[-5.4,-.4],[-6.7,0]]:[[0,0],[-.75,-3.2],[.85,-3.6],[-1.1,-5.4],[1.15,-5.7],[.1,-7.6]];
+    const [dx,dz]=options.find(([u,v])=>!(inside?blocked(base.x+u,base.z+v):outsideBlocked(base.x+u,base.z+v))&&occupied.every(([x,z])=>Math.hypot(base.x+u-x,base.z+v-z)>1.35))||options[0];
+    const start={...base,x:base.x+dx,z:base.z+dz};
+    if(!inside&&occupied.length&&dx!==0){
+      const [x,z]=occupied[0];start.yaw=Math.atan2(start.x-x,start.z-z);start.pitch=-.04
+    }
+    return start
+ }
+ function place(){
+   if(!room)return;
+   for(const [id,p] of poses)if(p.outside===inCourtyard)room.move(id,p.x,p.z,p.r)
+ }
+ function receive(e){
+    if(e.seq<=cursor)return;
+    cursor=e.seq;
+    const person=online.find(p=>p.user_id===e.sender);
+    if(e.kind==='chat'){
+      const list=$('messages');
+      list.append(node('p',(person?.name||'Visitor')+' · '+e.body));
+      if(list.children.length>60)list.firstChild.remove();
+      list.scrollTop=list.scrollHeight;
+      if(person&&e.sender!==profile.id&&!$('discussion').open)$('chat').classList.add('unread')
+    }else if(person){
+      const payload=JSON.parse(e.body);
+      if(e.kind==='ice')receiveIce(e.sender,payload);
+      if(e.kind==='signal')receiveSound(e.sender,payload).catch(()=>{});
+      if(e.kind==='voice-frame')playPacket(e.sender,payload).catch(()=>{})
+    }
+ }
+ function apply({id,players,board,events}){
+    profile.id=id;
+    online=players.map(p=>({...p,presenting:p.seat===12,dance:p.pose?JSON.parse(p.pose)[3]||0:0}));
+    const me=online.find(p=>p.user_id===profile.id);
+    $('status').textContent=online.length+' online';
+    const sig=JSON.stringify(online.map(({pose,...person})=>person));
+    const slideKey=JSON.stringify(board||null);
+    if(sig!==rosterKey||slideKey!==boardKey){
+      rosterKey=sig;boardKey=slideKey;
+      hand=!!me.hand;seat=me.seat;
+      deck=board?.deck?board.deck.split('\n---\n'):['Classroom E-3','Walk up to the digital screen and press E to present.'];
+      slide=Math.min(board?.page||0,deck.length-1);
+      if(!me.voice&&stream&&!$('voice').disabled)stopVoice();
+      $('roster').replaceChildren();
+      for(const [id] of channels)if(!online.some(p=>p.user_id===id)){
+        closePeer(id);channels.delete(id);poses.delete(id);appearances.delete(id);photos.delete(id)
+      }
+      for(const p of online){
+        const id=p.user_id;
+        channels.set(id,{state:'joined'});
+        $('roster').append(node('p',p.name+' · Online'+(id===profile.id?' · You':'')+(p.inside?' · E-3':' · Campus')+(p.presenting?' · Presenting':'')+(p.hand?' · Hand raised':'')+(p.voice?' · Mic on':'')));
+        if(id!==profile.id&&photos.get(id)!==p.photo_id){
+           photos.set(id,p.photo_id);appearances.delete(id);
+           if(p.photo_id)request({op:'photo',arg:p.photo_id}).then(({face})=>{
+              if(photos.get(id)===p.photo_id){appearances.set(id,{face});room?.sync(rosterModels())}
+           }).catch(()=>photos.delete(id))
+        }
+      }
+      showOffline();room?.sync(rosterModels());render();syncVoice()
+    }
+    for(const p of online){
+      if(p.user_id===profile.id||!p.pose)continue;
+      const [x,z,r]=JSON.parse(p.pose),old=poses.get(p.user_id);
+      poses.set(p.user_id,{x,z,r,time:performance.now(),outside:!p.inside});
+      if(Boolean(p.inside)!==inCourtyard&&(!old||old.x!==x||old.z!==z||old.r!==r||old.outside!==inCourtyard))
+        room?.move(p.user_id,x,z,r)
+    }
+    mixVoice();events.forEach(receive)
+ }
+ const coords=p=>[p.x,p.z,p.yaw+Math.PI,danceMode].map(x=>+x.toFixed(3));
+ const identity=()=>({name:profile.display_name,color:$('shirt').value,...ownLook(),inside:!inCourtyard});
+ async function exchange(op,arg){
+    if(finished)return;
+    if(op==='campus'||op==='enter'||(op==='voice'&&!arg))pending.length=0;
+    const state=room?.state()||spawn||(inCourtyard?campusStart:classEntrance);
+    let pose=coords(state);
+    if(op==='enter'||op==='campus'){
+       spawn=op==='enter'?spawnPoint(true,online):{x:6.4,z:-11.52,yaw:Math.PI+.08,pitch:-.04};
+       pose=coords(spawn)
+    }
+    const now=performance.now(),serialized=JSON.stringify(pose);
+    if(op==='sync'&&lastPose===serialized&&now-lastPulse<5000)pose=null;
+    const packets=[];
+    if(op==='sync'){
+       // Send connection negotiation before audio. Drop stale sound instead of
+       // playing a backlog when the listener reconnects.
+       let size=0;
+       while(pending.length&&packets.length<24){
+           const next=pending[0];
+           if(next.expires&&next.expires<now){pending.shift();continue}
+           const bytes=JSON.stringify(next).length;
+           if(size+bytes>180000)break;
+           packets.push(pending.shift());size+=bytes
+       }
+    }
+    let data;
+    try{data=await request({op,arg,pose,cursor,packets})}
+    catch(e){
+       if(e.message==='Visit expired'&&!finished){
+         stopVoice();rosterKey='';lastPose='';pending.length=0;
+         apply(await request({op:'join',arg:identity(),pose:coords(state),cursor}));
+         notice('Reconnected to campus.');if(op==='sync')return
+       }
+       throw e
+    }
+    if(finished)return;
+    if(pose&&['sync','join','enter','campus'].includes(op)){lastPulse=now;lastPose=serialized}
+    apply(data)
+ }
+ function send(op,arg){
+    const next=chain.then(()=>exchange(op,arg));chain=next.catch(()=>{});return next
+ }
+ function signal(kind,data){
+    if(kind==='voice-frame'){
+      for(const chunk of data.chunks)pending.push({to:chunk.to,kind,expires:performance.now()+420,data:{chunks:[chunk]}})
+    }else if(kind==='signal'||kind==='ice'){
+      const i=pending.findIndex(p=>p.kind==='voice-frame');
+      pending.splice(i<0?pending.length:i,0,{to:data.to,kind,data})
+    }else return;
+    while(pending.length>144){
+        const i=pending.findIndex(p=>p.kind==='voice-frame');
+        pending.splice(Math.max(i,0),1)
+    }
+    if(!waiting&&!finished){clearTimeout(clock);clock=setTimeout(poll,6)}
+ }
+ async function poll(){
+    if(finished||waiting)return;
+    waiting=true;
+    try{await send('sync')}catch(e){$('status').textContent=navigator.onLine?'Reconnecting…':'Offline';if(performance.now()-lastPulse>12000)stopVoice()}
+    finally{waiting=false;if(!finished)clock=setTimeout(poll,pending.length?8:online.some(p=>p.voice&&!!p.inside!==inCourtyard)?45:document.hidden?2500:online.length>1?225:950)}
+ }
+ function leave(){
+    if(finished)return;finished=true;clearTimeout(clock);
+    fetch('/live',{method:'POST',headers,body:'{"op":"leave"}',keepalive:true}).catch(()=>{})
+ }
+ async function knownName(){
+    const name=sessionStorage.getItem('simad-campus-name');
+    if(name)return name;
+    const project=new URL(campusConfig.url).hostname.split('.')[0];
+    if(!localStorage.getItem('sb-'+project+'-auth-token'))return;
+    await library('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2');
+    const client=supabase.createClient(campusConfig.url,campusConfig.key);
+    const {data:{user}}=await client.auth.getUser();
+    if(!user)return;
+    const found=await read(client.from('profiles').select('display_name').eq('id',user.id).single());
+    return found.display_name
+ }
+ async function start(){
+    let name,local;
+    const account=await request({op:'profile'});
+    signedCampus=account.signedIn;
+    $('accountBar').hidden=false;
+    $('accountState').textContent=signedCampus?'ChatGPT connected':'Guest profile';
+    accountLink(signedCampus);
+    try{
+       local=signedCampus?account.saved:JSON.parse(localStorage.getItem('simad-public-look')||'null');
+       if(!signedCampus&&!local?.name)name=await Promise.race([knownName(),new Promise(done=>setTimeout(done,3500))])
+    }catch{}
+    profile.display_name=(local?.name||name||'Visitor '+key.slice(0,4).toUpperCase()).slice(0,36);
+    if(local){
+       if(signedCampus)localFace=savedPortrait=local.portrait||'';
+       currentLook.gender=avatarGender(local.gender);currentLook.style=local.style;currentLook.skin=local.skin;$('shirt').value=local.color}
+    $('title').textContent='Open classroom · E-3';
+    $('discussion').querySelector('h2').textContent='Public campus chat';
+    $('list').querySelector('h2').textContent='Shared campus';
+    $('shareLabel').lastChild.textContent=' Share this photo with everyone on the public campus';
+    $('finish').hidden=true;
+    $('chat').addEventListener('click',()=>$('chat').classList.remove('unread'));
+    await send('join',identity());
+    spawn=spawnPoint(!inCourtyard,online);
+    if(lastPose!==JSON.stringify(coords(spawn)))await send('sync');
+    addEventListener('pagehide',leave);
+    addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden){clearTimeout(clock);poll()}});
+    clock=setTimeout(poll,350)
+ }
+ return {start,send,signal,leave,place,
+   upload:(file,blob)=>request({},'?page='+file,blob),
+   page:file=>request({},'?page='+file),
+   save:async arg=>{
+     await send('look',arg);
+     if(signedCampus)return;
+     try{
+       const signed=sessionStorage.getItem('simad-campus-name');
+       localStorage.setItem('simad-public-look',JSON.stringify({gender:arg.gender,style:arg.style,skin:arg.skin,color:arg.color,name:arg.name}));
+       if(signed)sessionStorage.setItem('simad-campus-name',arg.name)
+     }catch{}
+   }
+ }
+})();

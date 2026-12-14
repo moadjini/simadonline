@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import {DB} from './sandbox.mjs';
+import worker from '../dist/server/index.js';
+const site='https://campus.example';
+const player=()=>{
+ const key=crypto.randomUUID();
+ return async(op,arg,fields={},expected=200)=>{
+    const r=await worker.fetch(new Request(site+'/live',{method:'POST',headers:{'X-Visit':key,'Content-Type':'application/json'},body:JSON.stringify({op,arg,...fields})}),{DB});
+    const result=await r.json();
+    assert.equal(r.status,expected,JSON.stringify(result));return result
+ }
+};
+const a=player(),b=player(),c=player();
+await a('join',{name:'Abdi'},{pose:[6.4,14.5,0]});
+const second=await b('join',{name:'Amina'},{pose:[5.6,11.3,3]});
+assert.equal(second.players.length,2);
+assert.equal((await a('sync')).players[1].name,'Amina');
+await b('sync',null,{pose:[5,8,3]});
+assert.equal((await a('sync')).players[1].pose,'[5,8,3]');
+await a('chat','Hello');assert.equal((await b('sync')).events[0].body,'Hello');
+await b('enter');assert.equal((await a('sync')).players[1].inside,1);
+await a('enter');await a('seat',0);await b('seat',0,{},400);
+await b('hand',true);assert.equal((await a('sync')).players[1].hand,1);
+await a('claim');await b('claim',null,{},400);
+await a('deck','Slide 1\n---\nSlide 2');await a('slide',2);
+assert.equal((await b('sync')).board.page,1);
+assert.ok(!(await c('join',{name:'Visitor'})).board);
+await a('voice',true);await a('sync',null,{packets:[{to:second.id,kind:'signal',data:{to:second.id}}]});
+assert.equal((await b('sync')).events.at(-1).kind,'signal');
+assert.equal((await c('sync')).events.length,1);
+await a('leave');assert.equal((await b('sync')).players.length,2);
+await b('claim');await b('release');
+DB.prepare('UPDATE visitors SET seen=0').run();await b('sync',null,{},409);
+assert.equal((await b('join',{name:'Amina'})).players.length,1);
+for(const path of ['/','/app.js','/room.html?live','/login.html','/vendor/three.min.js','/simad.png']){
+ assert.equal((await worker.fetch(new Request(site+path),{DB})).status,200)
+}
+console.log('PASS independent visitors, movement, chat, zone separation, seat locks, raised hand, screen handoff, targeted signaling, departure, stale cleanup, assets');
+
+// The classroom guide, avatar validation and local collision checks must
+// agree, even for players arriving at opposite ends of the new campus.
+const {readFileSync}=await import('node:fs');
+const {runInNewContext}=await import('node:vm');
+const campus=runInNewContext(readFileSync('docs/courtyard.js','utf8')+
+    '\n;({campusViews,buildCampusGrid,outsideBlocked,campusGuide,schoolDoor,palms,tables,cars})',
+    {location:{search:''},URLSearchParams});
+const grid=campus.buildCampusGrid();
+for(const [name,{x,z}] of Object.entries(campus.campusViews)){
+    assert(!campus.outsideBlocked(x,z),name+' is obstructed');
+    assert(grid.get(Math.round(x/.4)+128*Math.round(z/.4)),name+' is unreachable from E-3');
+    assert(campus.campusGuide(x,z).every(Number.isFinite),name+' has no guide')
+}
+for(const [x,z] of [...campus.palms,...campus.tables,...campus.cars,[0,20],[4,44],[16,56]]){
+    assert(campus.outsideBlocked(x,z),'Missing collider at '+x+','+z)
+}
+for(let z=32.2;z>-17.42;z-=.05)assert(!campus.outsideBlocked(6.4,z),'E-3 path obstructed at '+z);
+assert(campus.outsideBlocked(campus.schoolDoor.x,campus.schoolDoor.z));
+console.log('PASS meeting points, walkable E-3 route, courtyard and car park collision checks');
+
+// Two independent browser visits and a simulated trusted account header.
+function visit(owner){
+ const headers={'X-Visit':crypto.randomUUID()};
+ if(owner)headers['oai-authenticated-user-id']=owner;
+ async function call(op,arg,status=200){
+   const r=await worker.fetch(new Request(site+'/live',{method:'POST',headers,body:JSON.stringify({op,arg})}),{DB});
+   const result=await r.json();assert.equal(r.status,status,JSON.stringify(result));return result
+ }
+ const page=(file,body)=>worker.fetch(new Request(site+'/live?page='+file,{method:'POST',
+   headers:{...headers,'Content-Type':body?'image/jpeg':'application/json'},body:body||'{}'}),{DB});
+ return {call,page}
+}
+const teacher=visit('demo-profile'),student=visit(),visitor=visit('different-profile');
+await teacher.call('join',{name:'Teacher',inside:true});
+await student.call('join',{name:'Reader',inside:true});
+await visitor.call('join',{name:'Outside'});
+const prefs={name:'Test',gender:'female',style:'hood',color:'#445566',skin:'#74412e',portrait:'data:image/jpeg;base64,/9j/2Q=='};
+await teacher.call('look',{...prefs,saveAccount:true});
+assert.deepEqual((await visit('demo-profile').call('profile')).saved,prefs);
+assert.equal((await visitor.call('profile')).saved,null);
+await student.call('look',{...prefs,saveAccount:true},401);
+const list=(await student.call('sync')).players;
+assert.equal(list.find(p=>p.name==='Test').gender,'female');
+assert(!JSON.stringify(list).includes('demo-profile')&&!JSON.stringify(list).includes('base64'));
+await teacher.call('claim');
+const jpeg=Uint8Array.of(255,216,255,217);
+const pages=[crypto.randomUUID()+'.jpg',crypto.randomUUID()+'.jpg'];
+for(const page of pages)assert.equal((await teacher.page(page,jpeg)).status,200);
+assert.equal((await student.page(pages[0])).status,404);
+const images=pages.map(f=>'slide:'+f).join('\n---\n');
+await teacher.call('deck',images);
+await teacher.call('slide',2);
+assert.deepEqual((await student.call('sync')).board,{deck:images,page:1});
+assert.deepEqual(new Uint8Array(await (await student.page(pages[1])).arrayBuffer()),jpeg);
+assert.equal((await visitor.page(pages[1])).status,404);
+await teacher.call('prepare');
+assert.equal((await student.page(pages[0])).status,200);
+await teacher.call('release');
+assert.equal((await student.page(pages[0])).status,404);
+const gain=runInNewContext(readFileSync('docs/sound.js','utf8')+'\n;nearbyGain');
+const at=(x,board=false)=>gain({x:0,z:0},{x,z:0},board);
+assert.equal(at(6),1);assert.equal(at(10),.5);assert.equal(at(14),0);assert.equal(at(30,true),1);
+console.log('PASS account persistence & isolation, private portrait, live JPEG document sharing, slide access and proximity curve');
+for(const dance of [1,2,3,0]){
+ const pose=[6.4,32.2,3.14,dance];
+ const actor=await b('sync',null,{pose});
+ const row=(await visitor.call('sync')).players.find(p=>p.user_id===actor.id);
+ assert.deepEqual(JSON.parse(row.pose),pose);
+}
+console.log('PASS three shared dances and return to idle');

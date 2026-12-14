@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="hosting.js"></script>
+<title>Online SIMAD</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: #006c65;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 24px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            width: 100%;
+            max-width: 420px;
+            overflow: hidden;
+        }
+
+        .header {
+            background: #006c65;
+            padding: 40px 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            color: white;
+            font-size: 28px;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+
+        .header p {
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 14px;
+        }
+
+        .tabs {
+            display: flex;
+            border-bottom: 1px solid #e5e7eb;
+        }
+
+        .tab {
+            flex: 1;
+            padding: 18px;
+            text-align: center;
+            cursor: pointer;
+            font-size: 15px;
+            font-weight: 500;
+            color: #6b7280;
+            background: none;
+            border: none;
+            transition: all 0.2s;
+        }
+
+        .tab.active {
+            color: #006c65;
+            border-bottom: 2px solid #006c65;
+        }
+
+        .tab:hover {
+            color: #006c65;
+        }
+
+        .form-container {
+            padding: 30px;
+        }
+
+        .form {
+            display: none;
+        }
+
+        .form.active {
+            display: block;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            font-size: 13px;
+            font-weight: 600;
+            color: #374151;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .form-group input {
+            width: 100%;
+            padding: 14px 16px;
+            border: 2px solid #e5e7eb;
+            border-radius: 12px;
+            font-size: 15px;
+            transition: all 0.2s;
+            outline: none;
+        }
+
+        .form-group input:focus {
+            border-color: #006c65;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .form-group input::placeholder {
+            color: #9ca3af;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-primary {
+            background: #006c65;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+        }
+
+        .btn-primary:active {
+            transform: translateY(0);
+        }
+
+        .btn-primary:disabled {
+            opacity: 0.7;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .error-message {
+            background: #fee2e2;
+            border: 1px solid #fecaca;
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 20px;
+            color: #dc2626;
+            font-size: 14px;
+            display: none;
+        }
+
+        .error-message.show {
+            display: block;
+        }
+
+        .success-message {
+            background: #d1fae5;
+            border: 1px solid #a7f3d0;
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 20px;
+            color: #059669;
+            font-size: 14px;
+            display: none;
+        }
+
+        .success-message.show {
+            display: block;
+        }
+
+        .loading {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-right: 8px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .btn-loading {
+            position: relative;
+            color: transparent !important;
+        }
+
+        .btn-loading .loading {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            margin: 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Online SIMAD</h1>
+            <p id="header-subtitle">Welcome back</p>
+        </div>
+
+        <div class="tabs">
+            <button class="tab active" data-tab="login">Sign In</button>
+            <button class="tab" data-tab="register">Register</button>
+        </div>
+
+        <div class="form-container">
+            <div class="error-message" id="error-message"></div>
+            <div class="success-message" id="success-message"></div>
+
+            <div style="text-align:center;margin-bottom:1.1rem">
+              <a id="campusAccount" hidden style="color:#006c65;font-weight:600"></a>
+              <small style="display:block;margin-top:6px">For your public campus avatar. Use your student account below for assigned lectures.</small>
+            </div>
+            <script src="account.js"></script>
+            <!-- Login Form -->
+            <form class="form active" id="login-form">
+                <div class="form-group">
+                    <label for="login-email">Email</label><input type="email" id="login-email" placeholder="your@email.com" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="login-password">Password</label><input type="password" id="login-password" placeholder="••••••••" required>
+                </div>
+
+                <button type="submit" class="btn btn-primary" id="login-btn">
+                    <span class="btn-text">Sign In</span>
+                    <div class="loading"></div>
+                </button>
+            <button type="button" id="recover" class="btn">Forgot password?</button>
+                <a href="index.html">Return to campus</a></form>
+            <dialog id="reset"><form id="reset-form"><label>New password <input id="new-password" type="password" minlength="8" required></label><button>Save password</button><p id="reset-error"></p></form></dialog>
+
+            <!-- Register Form -->
+            <form class="form" id="register-form">
+                <div class="form-group">
+                    <label for="register-name">Display Name</label><input type="text" id="register-name" placeholder="John Doe" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="register-email">Email</label><input type="email" id="register-email" placeholder="your@email.com" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="register-password">Password</label><input type="password" id="register-password" placeholder="••••••••" required minlength="6">
+                </div>
+
+                <div class="form-group">
+                    <label for="register-confirm">Confirm Password</label><input type="password" id="register-confirm" placeholder="••••••••" required minlength="6">
+                </div>
+
+                <button type="submit" class="btn btn-primary" id="register-btn">
+                    <span class="btn-text">Create Account</span>
+                    <div class="loading"></div>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <script src="config.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        const supabaseClient = window.supabase?.createClient(campusConfig.url,campusConfig.key);
+        // Tab switching
+        document.querySelectorAll('.tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+                document.querySelectorAll('.form').forEach(f => f.classList.remove('active'));
+                
+                tab.classList.add('active');
+                const formId = tab.dataset.tab === 'login' ? 'login-form' : 'register-form';
+                document.getElementById(formId).classList.add('active');
+                
+                document.getElementById('header-subtitle').textContent = 
+                    tab.dataset.tab === 'login' ? 'Welcome back' : 'Create your account';
+                
+                clearMessages();
+            });
+        });
+
+        function showError(message) {
+            const errorEl = document.getElementById('error-message');
+            errorEl.textContent = message;
+            errorEl.classList.add('show');
+            document.getElementById('success-message').classList.remove('show');
+        }
+
+        function showSuccess(message) {
+            const successEl = document.getElementById('success-message');
+            successEl.textContent = message;
+            successEl.classList.add('show');
+            document.getElementById('error-message').classList.remove('show');
+        }
+
+        function clearMessages() {
+            document.getElementById('error-message').classList.remove('show');
+            document.getElementById('success-message').classList.remove('show');
+        }
+
+        function setLoading(btnId, loading) {
+            const btn = document.getElementById(btnId);
+            const text = btn.querySelector('.btn-text');
+            const spinner = btn.querySelector('.loading');
+            
+            if (loading) {
+                btn.classList.add('btn-loading');
+                btn.disabled = true;
+            } else {
+                btn.classList.remove('btn-loading');
+                btn.disabled = false;
+            }
+        }
+
+        // Login form
+        document.getElementById('login-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const email = document.getElementById('login-email').value;
+            const password = document.getElementById('login-password').value;
+
+            setLoading('login-btn', true);
+            clearMessages();
+
+            try {
+                const { data, error } = await supabaseClient.auth.signInWithPassword({
+                    email,
+                    password
+                });
+
+                if (error) throw error;
+
+                location.replace('dashboard.html');
+            } catch (error) {
+                console.error('Login error:', error);
+                showError(error.message || 'Login failed. Please try again.');
+                setLoading('login-btn', false);
+            }
+        });
+
+        // Register form
+        document.getElementById('register-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const name = document.getElementById('register-name').value;
+            const email = document.getElementById('register-email').value;
+            const password = document.getElementById('register-password').value;
+            const confirm = document.getElementById('register-confirm').value;
+
+            if (password !== confirm) {
+                showError('Passwords do not match');
+                return;
+            }
+
+            setLoading('register-btn', true);
+            clearMessages();
+
+            try {
+                const { data, error } = await supabaseClient.auth.signUp({
+                    email,
+                    password,
+                    options: {
+                        data: {
+                            display_name: name
+                        }
+                    }
+                });
+
+                if (error) throw error;
+
+                // Profile is automatically created by the database trigger
+                if(data.session) location.replace('dashboard.html');
+                showSuccess('Check your email to confirm your account, then sign in.');
+                setLoading('register-btn', false);
+
+                
+
+            } catch (error) {
+                console.error('Registration error:', error);
+                showError(error.message || 'Registration failed. Please try again.');
+                setLoading('register-btn', false);
+            }
+        });
+
+        if(!supabaseClient) showError('Unable to load sign-in. Check your connection.');
+        else {
+            const auth=supabaseClient.auth;
+            document.querySelector('#recover').onclick=async()=>{
+                const email=document.querySelector('#login-email').value;
+                if(!email)return showError('Enter your email first.');
+                const {error}=await auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});
+                error?showError(error.message):showSuccess('Check your inbox for a recovery link.');
+            };
+            auth.onAuthStateChange(event=>{
+                if(event==='PASSWORD_RECOVERY')document.querySelector('#reset').showModal();
+            });
+            document.querySelector('#reset-form').onsubmit=async e=>{
+                e.preventDefault();
+                const {error}=await auth.updateUser({password:document.querySelector('#new-password').value});
+                if(error)document.querySelector('#reset-error').textContent=error.message;
+                else location.replace('dashboard.html');
+            };
+        }
+    </script>
+</body>
+</html>
+

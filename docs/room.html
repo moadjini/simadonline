@@ -1,0 +1,86 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="hosting.js"></script>
+<title>Classroom E-3 · Online SIMAD</title><link rel="stylesheet" href="campus.css">
+<body class="room">
+<header class="overlay">
+<div class="location glass"><a class="mark" href="index.html" aria-label="Online SIMAD home"><img src="simad.png" alt="" width="34" height="34">SIMAD</a><b id="zone">Main campus</b></div>
+<div class="right"><button class="glass" id="people" title="Participants"><span id="status" role="status">Joining…</span></button><button class="glass" id="exit" title="Leave classroom" aria-label="Leave classroom"></button></div>
+</header>
+<div id="world" hidden><section><h1>Classroom E-3</h1><p id="diagnostic" role="status"></p><button id="retry">Try 3D</button><div id="plan"></div></section></div>
+<div id="canvas-container"></div>
+<div id="loader">Entering SIMAD…</div>
+<button id="waypoint" class="glass" hidden><span>↑</span> <b>E-3</b><small></small></button>
+<button id="presenter" class="glass" hidden></button>
+<div id="aim" hidden></div>
+<button id="stick" aria-label="Drag to walk" hidden></button>
+<div id="micLevel" hidden>Mic <meter id="level" min="0" max="1" value="0"></meter></div>
+<div id="notice" role="status"></div>
+<button id="prompt" class="glass" hidden><kbd>E</kbd><span></span></button>
+<div class="guide glass" hidden id="tips"><span><kbd>WASD</kbd> Move</span><span>Click or drag to look</span><span><kbd>Shift</kbd> Run</span><span><kbd>Esc</kbd> Release</span></div>
+<nav hidden id="tools" class="glass" aria-label="Classroom">
+<button id="voice" title="Microphone" aria-label="Microphone off" aria-pressed="false"></button>
+<button id="speaker" title="Mute speakers" aria-label="Mute speakers" aria-pressed="true"></button>
+<button id="chat" title="Chat" aria-label="Chat"></button>
+<button id="hand" title="Raise hand" aria-label="Raise hand" aria-pressed="false"></button>
+<button id="show" title="Digital screen" aria-label="Digital screen"></button>
+<button id="dance" title="Dance (G)" aria-label="Dance" aria-pressed="false"></button>
+<button id="identity" title="My avatar and name" aria-label="My avatar and name"></button>
+<button id="settings" title="Settings" aria-label="Settings"></button>
+<button id="sit" hidden>Sit</button>
+</nav>
+<dialog id="presentation"><div id="boardView"><button>Close</button><h2 id="title">Presentation</h2><p id="boardStatus"></p><img id="image" alt="Active lecture slide" hidden style="max-width:100%"><p id="board"></p>
+<div class="row" id="paging"><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button><button id="expand">Full screen</button><button id="mapConnect" class="primary" hidden>Connect to screen</button><button id="release" hidden>Disconnect</button></div>
+<form id="publish" hidden><p><label>Present up to 30 pages · 20 MB total <input type="file" id="files" multiple accept=".pptx,.ppt,.doc,.docx,.pdf,.txt,.md,.csv,.jpg,.jpeg,.webp,.png,.odt,.odp,.xlsx,.rtf"></label></p>
+<p>PDF and images retain their layout. PowerPoint and documents use a simplified preview. Legacy files show text only. Use PDF for exact formatting.</p><button type="button" class="primary" id="upload">Present files</button> <span id="progress" role="status"></span>
+<details><summary>Write text slides</summary><label>Separate slides with a line of three hyphens
+<textarea id="deck" rows="5" style="width:100%" required maxlength="12000"></textarea></label>
+<button>Present text</button></details></form></div></dialog>
+<dialog id="moves"><button>Close</button><h2>Dance</h2>
+<div class="beats"><button data-move="1">Side step</button><button data-move="2">Shuffle</button><button data-move="3">Hands up</button></div>
+<p>Move or press G to stop.</p></dialog>
+<dialog id="discussion"><button>Close</button><h2>Class chat</h2><div id="messages" role="log"></div>
+<form id="send"><input id="message" aria-label="Message" maxlength="500" required><button>Send</button></form></dialog>
+<dialog id="list"><button>Close</button><h2>Participants</h2><div id="roster"></div></dialog>
+<dialog id="profileEditor"><button>Close</button><h2>My avatar</h2>
+<div id="accountBar" hidden><span id="accountState"></span> <a id="campusAccount" hidden></a></div>
+<form id="customize">
+<div class="studio">
+<div><div id="model"></div><label>Turn avatar<input type="range" min="-165" max="165" value="0" id="turn"></label></div>
+<div class="swatches">
+<label>Display name<input id="nickname" required maxlength="36" autocomplete="nickname"></label>
+<label>Avatar gender<select id="gender"><option value="neutral">Unspecified</option><option value="male">Male</option><option value="female">Female</option></select></label>
+<label>Style<select id="styleChoice"><option value="campus">Varsity jacket</option><option value="hood">Hoodie</option><option value="scarf">Hijab &amp; jacket</option></select></label>
+<label>Skin tone<select id="skin"><option value="#74412e">Deep brown</option><option value="#49291e">Ebony</option><option value="#a36340">Chestnut</option><option value="#c58b65">Warm tan</option><option value="#e4b996">Light</option></select></label>
+<label>Outfit color<input type="color" id="shirt" value="#006c65"></label>
+</div></div>
+<details id="photoControls"><summary>Use a face photo</summary>
+<p>Use your own front-facing portrait. Center your eyes and chin inside the oval. The crop will appear on your character.</p>
+<input type="file" id="portrait" accept="image/jpeg,image/png,image/webp" aria-label="Upload face photo">
+<div class="cropBox" hidden id="cropBox"><canvas id="crop" width="160" height="200"></canvas><div>
+<label>Zoom<input id="zoom" type="range" min="1" max="5" step=".01" value="1"></label>
+<label>Horizontal<input id="panX" type="range" min="-1" max="1" step=".01" value="0"></label>
+<label>Vertical<input id="panY" type="range" min="-1" max="1" step=".01" value="0"></label>
+<button type="button" id="removeFace">Remove photo</button></div></div></details>
+<label id="rememberLabel" hidden><input type="checkbox" id="rememberPortrait"> Save this crop privately to my campus profile</label>
+<label id="shareLabel" hidden><input type="checkbox" id="shareFace"> Send this cropped photo to members of this live class</label>
+<p id="privacy"></p><button class="primary" id="apply">Save avatar</button></form></dialog>
+<dialog id="preferences"><button>Close</button><h2>Room settings</h2>
+<p><label>Graphics <select id="quality"><option value="-1">2D seat map</option><option value="3">Compatibility 3D · CPU</option><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option></select></label></p>
+<p id="gpuNote" role="status"></p><div class="sound"><label>Speaker volume <input id="volume" type="range" min="0" max="100" value="85"></label>
+<button id="tone">Test sound</button><p id="audioInfo"></p></div>
+<button id="camera" hidden>Center view</button><p>Walk with WASD or arrows. Hold Shift to run. Click to capture the mouse, or drag to look. Escape releases the mouse. Use E at the E-3 entrance and near desks, doors or the screen. B opens the screen. The presenter and class hear each other across the room. Other voices are clear up to 6 metres and fade out by 14 metres. Your mic turns off when you move between campus and class. If a direct connection fails, the class channel can relay mic audio. On touchscreens, drag the joystick and swipe to look. Tap a prompt to interact.</p><button id="finish" hidden>End lecture for everyone</button></dialog>
+<script src="crest.js"></script><script src="vendor/three.min.js"></script>
+<script src="layout.js"></script>
+<script src="art.js"></script>
+<script src="architecture.js"></script>
+<script src="avatars.js"></script>
+<script src="courtyard.js"></script><script src="software.js"></script>
+<script src="scene.js"></script>
+<script src="config.js"></script><script src="backend.js"></script><script src="vendor/fflate.js"></script><script src="vendor/cfb.js"></script><script src="vendor/pdf.worker.js"></script><script src="vendor/pdf.js"></script><script src="documents.js"></script><script src="slides.js"></script><script src="relay.js"></script><script src="sound.js"></script><script src="account.js"></script><script src="profile.js"></script><script src="live.js"></script><script src="app.js"></script></body></html>
+
+
+
+
+
+
+
