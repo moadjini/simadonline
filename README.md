@@ -1,6 +1,6 @@
 # SIMAD Online
 
-[Visit the 3D campus](https://simad-online.muad-mohamed-4473.chatgpt.site/room.html?live)
+[Open SIMAD Online](https://moadjini.github.io/simadonline/) · [Join multiplayer](https://simad-online.muad-mohamed-4473.chatgpt.site/room.html?live)
 
 Explore a virtual SIMAD University campus, meet classmates and walk into Classroom E-3. The multiplayer campus includes customizable avatars, proximity voice, chat, dances and a shared presentation screen. The architecture is an approximate reconstruction.
 
@@ -26,7 +26,7 @@ Open [localhost:5173](http://localhost:5173/). Open a second tab to test multipl
 
 ## GitHub Pages
 
-Publish the `main` branch from `/docs` in Settings → Pages. The homepage renders the 3D campus, and the private tour runs directly on GitHub Pages. Multiplayer, ChatGPT sign-in and assigned lectures open on the live SIMAD site so players share one server. The destination is set in `docs/hosting.js` for github.io hosts.
+GitHub Pages serves the root of `gh-pages`. To publish a frontend update, copy the contents of `main`’s `docs/` directory to the root of `gh-pages` and retain `.nojekyll`. Changes to `main` alone do not update the live site. The homepage renders the 3D campus, and the private tour runs directly on GitHub Pages. Multiplayer, ChatGPT sign-in and assigned lectures open on the live SIMAD site so players share one server. The destination is set in `docs/hosting.js` for github.io hosts.
 
 ## Full server deployment
 
