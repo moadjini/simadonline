@@ -66,7 +66,7 @@ const campusLive=(()=>{
            }).catch(()=>photos.delete(id))
         }
       }
-      showOffline();room?.sync(rosterModels());render();syncVoice()
+      showOffline();room?.sync(rosterModels());render()
     }
     for(const p of online){
       if(p.user_id===profile.id||!p.pose)continue;
@@ -75,7 +75,7 @@ const campusLive=(()=>{
       if(Boolean(p.inside)!==inCourtyard&&(!old||old.x!==x||old.z!==z||old.r!==r||old.outside!==inCourtyard))
         room?.move(p.user_id,x,z,r)
     }
-    mixVoice();events.forEach(receive);
+    syncVoice();mixVoice();events.forEach(receive);
     historyLoaded=true
  }
  const coords=p=>[p.x,p.z,p.yaw+Math.PI,danceMode].map(x=>+x.toFixed(3));

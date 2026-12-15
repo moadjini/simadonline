@@ -123,11 +123,11 @@ function playPacket(id,payload){
 async function decodeVoice(id,part){
     if(!speakers||gainFor(id)<=0)return;
     const l=peers.get('in'+id);
-    if(!l?.secret||(directReady(l)&&(!l.verify||performance.now()-l.lastSound<650))||!online.some(p=>p.user_id===id&&p.voice&&!p.silenced))return;
+    if(!l?.secret||(directReady(l)&&(!l.verify||performance.now()-(l.lastSound??-Infinity)<650))||!online.some(p=>p.user_id===id&&p.voice&&!p.silenced))return;
     if(typeof part?.data!=='string'||part.data.length>2700)return;
     const bytes=Uint8Array.from(atob(part.data),s=>s.charCodeAt(0));
     const raw=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.subarray(0,12)},l.secret,bytes.subarray(12)));
-    if(l.verify&&directReady(l)&&performance.now()-l.lastSound>=650){
+    if(l.verify&&directReady(l)&&performance.now()-(l.lastSound??-Infinity)>=650){
         l.directHeard=false;mixVoice()
     }
     if(directReady(l)||(raw.length!==720&&raw.length!==1800)||peers.get(l.key)!==l||!speakers||!gainFor(id))return;
@@ -152,10 +152,10 @@ async function decodeVoice(id,part){
     }
     if(!l.output){
         l.output=ctx.createGain();
+        l.output.gain.value=gainFor(id)*Number($('volume').value)/100;
         l.backupProbe=ctx.createAnalyser();l.backupProbe.fftSize=4096;
         l.output.connect(l.backupProbe).connect(ctx.destination)
     }
-    l.output.gain.value=gainFor(id)*Number($('volume').value)/100;
     // Start with modest headroom, expand after jitter, and drain bursts
     // without letting older packets overlap new speech.
     const now=ctx.currentTime,lead=(l.next||0)-now;

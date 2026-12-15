@@ -1,18 +1,24 @@
-// Proximity is a classroom mixing rule. Mics always require explicit input.
-function nearbyGain(here,there,hasBoard){
-    if(hasBoard)return 1;
-    if(!here||!there)return 0;
-    const distance=Math.hypot(here.x-there.x,here.z-there.z);
-    const t=Math.max(0,Math.min(1,(14-distance)/8));
+// Distances in scene metres. Keep separate conversations possible in E-3.
+const outdoorVoice={clear:16,limit:32},indoorVoice={clear:8,limit:16};
+function nearbyGain(distance,range=outdoorVoice){
+    if(!Number.isFinite(distance)||distance>=range.limit)return 0;
+    if(distance<=range.clear)return 1;
+    const t=(range.limit-distance)/(range.limit-range.clear);
     return t*t*(3-2*t)
 }
-function gainFor(id){
-    const person=online.find(p=>p.user_id===id);
-    if(!person||!!person.inside===inCourtyard)return 0;
-    const pose=poses.get(id),desk=desks[person.seat];
+function voiceDistance(person){
+    if(!person||!!person.inside===inCourtyard)return Infinity;
+    if(!inCourtyard&&(seat===12||person.presenting))return 0;
+    const pose=poses.get(person.user_id),desk=desks[person.seat];
     const them=desk?{x:desk.x,z:desk.z+.62}:pose&&pose.outside===inCourtyard&&performance.now()-pose.time<12000?pose:null;
+    if(!them)return Infinity;
     const me=desks[seat];
-    return nearbyGain(me?{x:me.x,z:me.z+.62}:room?.state()||(inCourtyard?campusStart:classEntrance),them,!inCourtyard&&(seat===12||person.presenting))
+    const here=me?{x:me.x,z:me.z+.62}:room?.state()||(inCourtyard?campusStart:classEntrance);
+    return Math.hypot(here.x-them.x,here.z-them.z)
+}
+function gainFor(id){
+    const distance=voiceDistance(online.find(p=>p.user_id===id));
+    return nearbyGain(distance,inCourtyard?outdoorVoice:indoorVoice)
 }
 // A browser can accept the microphone but disallow RTCPeerConnection. In
 // that case exchange only the encryption keys and skip SDP/ICE altogether.
@@ -32,7 +38,7 @@ function verifyPlayback(){
         if(l.track){
             // Re-check the backup path when the speaker has input but
             // acknowledgements from a previously working receiver stop.
-            if(l.verify&&directReady(l)&&now-l.played>8500&&now-lastInput<400&&gainFor(l.id)>0){
+            if(l.verify&&directReady(l)&&now-(l.played??l.created)>8500&&now-lastInput<400&&gainFor(l.id)>0){
                 l.directHeard=false;relayIfNeeded(l)
             }
             continue
@@ -85,10 +91,18 @@ function mixVoice(){
                 broadcast('signal',{to:l.id,token:l.token,restart:true,relayOnly:true})
             }
         }else l.stalledSince=null;
-        if(l.track&&l.track.enabled!==(gain>0))l.track.enabled=gain>0;
+        if(l.track&&l.track.enabled!==(gain>0)){
+            l.track.enabled=gain>0;
+            l.played=undefined
+        }
+        // Do not replay buffered words on a quick return from out of range.
+        if((!gain||!speakers)&&l.output){
+            l.output.disconnect();l.backupProbe?.disconnect();
+            l.output=l.backupProbe=null;l.next=0;l.lastSound=undefined;l.receipt=undefined
+        }
         const target=speakers?gain*Number($('volume').value)/100:0;
         const direct=directReady(l);
-        if(l.output)l.output.gain.setTargetAtTime(direct?0:target,contextAudio.currentTime,.025);
+        if(l.output)l.output.gain.setTargetAtTime(direct?0:target,contextAudio.currentTime,.045);
         if(l.direct)l.direct.gain.setTargetAtTime(direct?target:0,contextAudio.currentTime,.025);
         if(l.audio){
             l.audio.muted=!!l.direct||!target||!direct;
@@ -155,7 +169,7 @@ function attachVoice(l,track){
 function linkFor(id,out,token,relayOnly=false){
     const key=(out?'out':'in')+id;
     closeOne(key);
-    const l={key,token,id,relayOnly:relayOnly||$('backupVoice').checked,queue:[]};
+    const l={key,token,id,created:performance.now(),relayOnly:relayOnly||$('backupVoice').checked,queue:[]};
     peers.set(key,l);
     if(out)l.timeout=setTimeout(()=>{
         if(peers.get(key)!==l||directReady(l)||l.secret)return;
@@ -241,6 +255,16 @@ async function receiveSound(id,payload){
         }
         return
     }
+    if(payload.needVoice===true){
+        // A listener can lose its half while the sender still has a valid key.
+        // Recover only an already enabled mic, never start capture on request.
+        const me=online.find(x=>x.user_id===profile.id),old=peers.get('out'+id);
+        if(!stream||!me?.voice||me.silenced||gainFor(id)<=0)return;
+        if(old&&performance.now()-old.created<1600)return;
+        closeOne('out'+id);
+        callStudent(id,!!payload.relayOnly);
+        return
+    }
     if(payload.restart){
         const current=peers.get('out'+id);
         if(current&&current.token===token&&stream){
@@ -287,6 +311,21 @@ async function receiveSound(id,payload){
         if(l&&peers.get(l.key)===l){closeOne(l.key);report(e)}
     }
 }
+const missingVoice=new Map();
+function recoverListeners(){
+    if(transitioning||!speakers||document.hidden){missingVoice.clear();return}
+    const now=performance.now(),missing=new Set();
+    for(const person of online){
+        const id=person.user_id;
+        if(id===profile.id||!person.voice||person.silenced||peers.has('in'+id)||gainFor(id)<=0)continue;
+        missing.add(id);
+        if(!missingVoice.has(id))missingVoice.set(id,now+1800);
+        if(now<missingVoice.get(id))continue;
+        missingVoice.set(id,now+5000);
+        broadcast('signal',{to:id,needVoice:true,relayOnly:$('backupVoice').checked})
+    }
+    for(const id of missingVoice.keys())if(!missing.has(id))missingVoice.delete(id)
+}
 function syncVoice(){
     if(guest)return;
     const me=online.find(p=>p.user_id===profile.id);
@@ -294,7 +333,15 @@ function syncVoice(){
         if(p.user_id===profile.id)continue;
         if(!!p.inside===inCourtyard){closePeer(p.user_id);continue}
         if(!p.voice||p.silenced)closeOne('in'+p.user_id);
-        if(stream&&me?.voice&&!me.silenced&&channels.get(profile.id)?.state==='joined'&&channels.get(p.user_id)?.state==='joined')callStudent(p.user_id)
+        if(!stream||!me?.voice||me.silenced)continue;
+        // Start negotiating as someone approaches. Avoid a campus-wide mesh
+        // and avoid repeatedly closing and opening links at the audible edge.
+        if(inCourtyard){
+            const distance=voiceDistance(p);
+            if(distance>outdoorVoice.limit+12)closeOne('out'+p.user_id);
+            if(distance>outdoorVoice.limit+6)continue
+        }
+        if(channels.get(profile.id)?.state==='joined'&&channels.get(p.user_id)?.state==='joined')callStudent(p.user_id)
     }
 }
 function bindSound(){
@@ -313,7 +360,10 @@ function bindSound(){
         document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeSpeakers()})
         setInterval(verifyPlayback,90);
         setInterval(()=>{mixVoice();showSoundState()},350);
-        setInterval(()=>{if(stream&&!transitioning)syncVoice()},4000)
+        setInterval(()=>{
+            if(stream&&!transitioning)syncVoice();
+            recoverListeners()
+        },600)
     }
     $('speaker').onclick=()=>{
         const blocked=!$('unlockSound').hidden;

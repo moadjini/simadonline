@@ -11,7 +11,7 @@ globalThis.fetch=async(url,options)=>{
   if(new URL(url).pathname!=='/live')throw Error('Unexpected request');
   return worker.fetch(new Request(url,options),{DB});
 };
-const html=content=>new Response(content,{headers:{'content-type':'text/html','cache-control':'no-store'}});
+const html=content=>new Response(content,{headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store'}});
 async function serve(req){
   const url=new URL(req.url,base);
   if(url.pathname==='/')return html(readFileSync('scripts/voice-test.html','utf8'));
@@ -50,6 +50,12 @@ async function serve(req){
       courtyard:()=>room?.state()?.outside,
       total:()=>[...peers.values()].filter(l=>l.lastSound&&performance.now()-l.lastSound<550).length,
       end:()=>{stopVoice();campusLive.leave()},
+      loseReceiver:()=>{for(const key of peers.keys())if(key.startsWith('in'))closeOne(key)},
+      position:async metres=>{
+        const state=room.state();
+        room.state=()=>({...state,x:6.4,z:32.2+metres});
+        await campusLive.send('sync')
+      },
       move:async x=>{classEntrance.x=x;await campusLive.send('sync')},
       present:()=>update('claim',''),
       release:()=>update('release',''),

@@ -3,9 +3,9 @@
 const log=s=>document.getElementById('log').textContent+=s+'\n';
 window.testError=e=>log('Error '+e);
 const run=document.getElementById('run'),params=new URLSearchParams(location.search);
-const trio=params.has('trio');
+const trio=params.has('trio'),range=params.has('range');
 const frames=(trio?[440,660,880]:[440,660]).map(f=>{
-  const el=document.createElement('iframe');el.src='room.html?live&'+(trio?'cpu':'lite')+'&tone='+f+'&'+params;
+  const el=document.createElement('iframe');el.src='room.html?live&'+(trio||range?'cpu':'lite')+'&tone='+f+'&'+params;
   document.body.append(el);return el
 });
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -31,6 +31,43 @@ run.onclick=async()=>{
       await until(()=>a.note().includes('Mic signal detected'));
       if(a.networkMic()||b.networkMic()||b.listening())throw Error('Unexpected voice link');
       log('PASS private test detected signal, with network mic off');return
+    }
+    if(range){
+      await until(()=>a.courtyard()&&b.courtyard());
+      await Promise.all([a.position(0),b.position(3)]);
+      a.mic();b.mic();
+      const speaking=()=>a.level()>.01&&b.level()>.01;
+      await until(speaking,18000);
+      await until(()=>a.confirmed()&&b.confirmed());
+      if(params.has('socket'))await until(()=>a.fast()&&b.fast());
+      const sample=async metres=>{
+        await b.position(metres);
+        await wait(750);
+        const readings=[[],[]];
+        for(let step=0;step<15;step++){
+          await wait(40);
+          readings[0].push(a.level());readings[1].push(b.level())
+        }
+        const levels=readings.map(row=>row.sort((x,y)=>x-y)[7]);
+        log(metres+' m · '+levels.map(v=>v.toFixed(3)).join(' / '));
+        return levels
+      };
+      const full=await sample(3);
+      const clear=await sample(16);
+      const half=await sample(24);
+      const far=await sample(33);
+      if(far.some(x=>x>.001))throw Error('Audio beyond cutoff');
+      await b.position(48);await wait(900);
+      if(a.level()>.001||b.level()>.001)throw Error('Audio past disconnect distance');
+      await b.position(7);await until(speaking);
+      log('Both resumed in range');
+      b.loseReceiver();
+      await until(speaking,9500);log('Recovered a dropped receiver');
+      for(const i of [0,1]){
+        if(full[i]<.05||clear[i]<full[i]*.9)throw Error('Quiet within clear range');
+        if(Math.abs(half[i]/full[i]-.5)>.1)throw Error('Wrong fade level')
+      }
+      log('PASS campus voice range and recovery');return
     }
     if(trio){
       const group=clients();

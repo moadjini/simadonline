@@ -168,9 +168,36 @@ await teacher.call('prepare');
 assert.equal((await student.page(pages[0])).status,200);
 await teacher.call('release');
 assert.equal((await student.page(pages[0])).status,404);
-const gain=runInNewContext(readFileSync('docs/sound.js','utf8')+'\n;nearbyGain');
-const at=(x,board=false)=>gain({x:0,z:0},{x,z:0},board);
-assert.equal(at(6),1);assert.equal(at(10),.5);assert.equal(at(14),0);assert.equal(at(30,true),1);
+const sound=readFileSync('docs/sound.js','utf8');
+const {nearbyGain,indoorVoice}=runInNewContext(sound+'\n;({nearbyGain,indoorVoice})');
+for(const [range,full,limit] of [[undefined,16,32],[indoorVoice,8,16]]){
+    assert.equal(nearbyGain(0,range),1);
+    assert.equal(nearbyGain(full,range),1);
+    assert.equal(nearbyGain((full+limit)/2,range),.5);
+    assert.equal(nearbyGain(limit,range),0);
+    assert.equal(nearbyGain(Infinity,range),0);
+    let prev=1;
+    for(let x=0;x<=limit+1;x+=.1){
+        const gain=nearbyGain(x,range);
+        assert(gain>=0&&gain<=prev);prev=gain
+    }
+}
+const person={user_id:'other',inside:false,seat:null},positions=new Map();
+const world={online:[person],inCourtyard:true,poses:positions,seat:null,desks:[],performance:{now:()=>15000},room:{state:()=>({x:0,z:0})}};
+const hear=runInNewContext(sound+'\n;gainFor',world);
+assert.equal(hear('other'),0);
+positions.set('other',{outside:true,time:14900,x:0,z:24});
+assert.equal(hear('other'),.5);
+positions.get('other').time=200;
+assert.equal(hear('other'),0);
+person.inside=true;person.presenting=true;
+assert.equal(hear('other'),0); // A presenter cannot reach the courtyard.
+world.inCourtyard=false;
+assert.equal(hear('other'),1);
+person.presenting=false;world.seat=12;
+assert.equal(hear('other'),1);
+world.seat=null;
+assert.equal(hear('other'),0);
 console.log('PASS account persistence & isolation, private portrait, live JPEG document sharing, slide access and proximity curve');
 for(const dance of [1,2,3,0]){
  const pose=[6.4,32.2,3.14,dance];
