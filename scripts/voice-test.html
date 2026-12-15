@@ -4,7 +4,36 @@ const log=s=>document.getElementById('log').textContent+=s+'\n';
 window.testError=e=>log('Error '+e);
 const run=document.getElementById('run'),params=new URLSearchParams(location.search);
 const trio=params.has('trio'),range=params.has('range');
-const frames=(trio?[440,660,880]:[440,660]).map(f=>{
+// In-memory channel fan-out. Never load-test the public Realtime service.
+const crowd=params.has('crowd')?Math.max(3,Math.min(10,Number(params.get('crowd'))||6)):0;
+const sockets=new Set();
+let blackout=false;
+let broadcasts=0,drops=0,windowStart=0,count=0;
+window.TestSocket=class{
+  constructor(){
+    this.topics=new Set();this.bufferedAmount=0;this.readyState=0;sockets.add(this);
+    queueMicrotask(()=>{this.readyState=1;this.onopen?.()})
+  }
+  close(){this.readyState=3;sockets.delete(this);this.onclose?.()}
+  send(raw){
+    const {topic,event,payload,ref}=JSON.parse(raw);
+    if(event==='phx_join'||event==='phx_leave'){
+      if(event==='phx_join')this.topics.add(topic);else this.topics.delete(topic);
+      queueMicrotask(()=>this.onmessage?.({data:JSON.stringify({topic,event:'phx_reply',ref,payload:{status:'ok'}})}))
+    }
+    if(event!=='broadcast')return;
+    const audio=!['ping','ready'].includes(payload.event);
+    if(audio){
+      if(blackout)return;
+      broadcasts++;
+      if(performance.now()-windowStart>=1000){count=0;windowStart=performance.now()}
+      if(++count>(Number(params.get('budget'))||Infinity)){drops++;return}
+    }
+    for(const ws of sockets)if(ws!==this&&ws.topics.has(topic))
+      setTimeout(()=>ws.onmessage?.({data:raw}),30)
+  }
+};
+const frames=(crowd?Array.from({length:crowd},(_,i)=>360+i*64):trio?[440,660,880]:[440,660]).map(f=>{
   const el=document.createElement('iframe');el.src='room.html?live&'+(trio||range?'cpu':'lite')+'&tone='+f+'&'+params;
   document.body.append(el);return el
 });
@@ -24,6 +53,33 @@ run.onclick=async()=>{
   const start=performance.now();
   try{
     await Promise.all([a.unlock(),b.unlock()]);
+    if(crowd){
+      const group=clients(),links=crowd*(crowd-1);
+      group.forEach(c=>c.mic());log(crowd+' simultaneous mics, '+links+' directional streams');
+      await until(()=>group.every(c=>c.links()===crowd-1),22000);
+      await wait(1600);
+      const started=performance.now(),before=broadcasts,lost=drops;
+      let samples=0;
+      for(let i=0;i<40;i++){
+        await wait(100);
+        samples+=group.reduce((n,c)=>n+c.total(),0)
+      }
+      const rate=Math.round(1000*(broadcasts-before)/(performance.now()-started));
+      log('Voice messages/s '+rate+', rejected '+(drops-lost));
+      log('Per-stream activity '+samples+'/'+(40*links));
+      if(drops>lost||samples<.95*40*links)throw Error('Congested audio');
+      if(group.some(c=>c.fast()!==crowd-1))throw Error('Missing realtime sound');
+      if(params.has('interrupt')){
+        blackout=true;log('Blocking socket audio while pings still pass');
+        await wait(1500);
+        await until(()=>group.every(c=>c.polling()===crowd-1&&c.total()===crowd-1),11800);
+        log('All players recovered via targeted relay');
+        blackout=false;
+        await until(()=>group.every(c=>c.currentFast()===crowd-1),14000);
+        log('All streams returned to real-time audio')
+      }
+      log('PASS multi-mic audio');return
+    }
     if(params.has('local')){
       a.checkMic();
       await until(()=>a.note().includes('Playing your voice'));
@@ -118,6 +174,6 @@ run.onclick=async()=>{
     log('Audio present in both directions for '+heard+'/50 samples');
     if(heard<43)throw Error('Choppy playback');
     log('PASS mic restart, proximity and screen audio');stats();
-  }catch(e){log('FAIL '+e);stats()}finally{clients().forEach(c=>c.end())}
+  }catch(e){log('FAIL '+e);if(crowd)log('Links '+clients().map(c=>c.links()));else stats()}finally{clients().forEach(c=>c.end())}
 };
 </script>

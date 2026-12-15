@@ -24,21 +24,60 @@ function relayTargets(){
     return [...peers.values()].filter(l=>l.track?.enabled&&l.secret&&!directReady(l)&&
         (l.relay||l.pc?.connectionState==='failed')&&gainFor(l.id)>0)
 }
-async function deliverVoice(samples){
-    const recipients=relayTargets();
-    if(!stream||!recipients.length||!samples.length)return;
-    const chunks=await Promise.all(recipients.map(async l=>{
-        const nonce=crypto.getRandomValues(new Uint8Array(12));
-        // The sequence lives in the authenticated nonce. Polling can deliver
-        // an older burst after the socket has started carrying live speech.
-        if(l.fast)new DataView(nonce.buffer).setUint32(8,l.sent=(l.sent||0)+1);
-        const bytes=await crypto.subtle.encrypt({name:'AES-GCM',iv:nonce},l.secret,samples);
-        if(!stream||peers.get(l.key)!==l||!l.track.enabled||gainFor(l.id)<=0)return null;
-        const data=btoa(String.fromCharCode(...nonce,...new Uint8Array(bytes)));
-        if(voiceSocket.push(l,data))return null;
+const voiceBase64=bytes=>btoa(String.fromCharCode(...bytes));
+const voiceBytes=str=>Uint8Array.from(atob(str),s=>s.charCodeAt(0));
+const packetKey=raw=>crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);
+const eligible=l=>stream&&peers.get(l.key)===l&&l.track.enabled&&!directReady(l)&&gainFor(l.id)>0;
+async function sealVoice(l,data,additionalData){
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    if(l.fast)new DataView(iv.buffer).setUint32(8,l.sent=(l.sent||0)+1);
+    const params={name:'AES-GCM',iv};
+    if(additionalData)params.additionalData=additionalData;
+    const bytes=await crypto.subtle.encrypt(params,l.secret,data);
+    return voiceBase64([...iv,...new Uint8Array(bytes)])
+}
+// Encrypt once per packet. Wrap the one-use key for each eligible listener
+// using their pair key, binding the wrap to this exact encrypted audio.
+// No master key persists when a player walks away, leaves or mutes.
+async function distributeAudio(links,samples){
+    const raw=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+    const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},await packetKey(raw),samples);
+    const audio=new Uint8Array([...iv,...new Uint8Array(encrypted)]);
+    const wraps=await Promise.all(links.map(l=>sealVoice(l,raw,audio)));
+    const keys={},sent=new Set();
+    for(const [i,l] of links.entries())if(eligible(l)&&voiceSocket.ready(l)){
+        keys[l.slot]=wraps[i];sent.add(l)
+    }
+    const first=sent.values().next().value;
+    if(first&&voiceSocket.group(first,voiceBase64(audio),keys)){
+        for(const l of sent)l.groupSent=(l.groupSent||0)+1;
+        return sent
+    }
+    return new Set()
+}
+async function deliverVoice(samples,targets){
+    const recipients=targets.filter(eligible);
+    if(!recipients.length||!samples.length)return;
+    const group=recipients.filter(l=>l.group&&voiceSocket.ready(l));
+    const sent=group.length?await distributeAudio(group,samples).catch(()=>new Set()):new Set();
+    const chunks=await Promise.all(recipients.filter(l=>!sent.has(l)).map(async l=>{
+        const data=await sealVoice(l,samples);
+        if(!eligible(l)||voiceSocket.push(l,data))return null;
         return {to:l.id,token:l.token,data}
     }));
     if(chunks.some(Boolean))broadcast('voice-frame',{chunks:chunks.filter(Boolean)})
+}
+async function openVoice(l,part,bytes){
+    let audio;
+    if(part.audio!==undefined){
+        if(!l.group||!part.fast||bytes.length!==44||typeof part.audio!=='string'||part.audio.length>2400)return null;
+        audio=voiceBytes(part.audio)
+    }
+    const params={name:'AES-GCM',iv:bytes.subarray(0,12)};
+    if(audio)params.additionalData=audio;
+    const unsealed=await crypto.subtle.decrypt(params,l.secret,bytes.subarray(12));
+    if(!audio)return new Uint8Array(unsealed);
+    return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:audio.subarray(0,12)},await packetKey(unsealed),audio.subarray(12)))
 }
 // Both capture implementations emit the same 60 ms, 12 kHz mono packets.
 class VoiceEncoder{
@@ -79,11 +118,35 @@ async function startRelay(){
     }
     const loaded=await workletReady;
     if(active!==stream||relayWorklet)return;
-    let sending=Promise.resolve();
-    const enqueue=data=>{
+    let sending=Promise.resolve(),pending,timer;
+    function dispatch(samples,targets){
         const stamp=performance.now();
-        sending=sending.then(()=>{if(stream===active&&performance.now()-stamp<240)return deliverVoice(data)}).catch(()=>{})
-    };
+        sending=sending.then(()=>{if(stream===active&&performance.now()-stamp<240)return deliverVoice(samples,targets)}).catch(()=>{})
+    }
+    function flush(){
+        clearTimeout(timer);
+        if(pending&&stream===active)dispatch(pending.samples,pending.targets);
+        pending=null
+    }
+    function enqueue(samples){
+        if(active!==stream)return;
+        const targets=relayTargets();
+        // Pair consecutive frames only for a stable set of updated listeners.
+        // A late joiner must never receive speech from before they arrived.
+        if(pending){
+            const prev=pending;
+            if(prev.targets.length===targets.length&&targets.every((l,i)=>prev.targets[i]===l)){
+                pending=null;clearTimeout(timer);
+                const combined=new Uint8Array(1440);
+                combined.set(prev.samples);combined.set(samples,720);
+                dispatch(combined,targets);return
+            }
+            flush()
+        }
+        if(targets.length>1&&targets.every(l=>l.group)){
+            pending={samples,targets};timer=setTimeout(flush,90)
+        }else if(targets.length)dispatch(samples,targets)
+    }
     relaySource=ctx.createMediaStreamSource(stream);
     if(loaded)try{
         relayWorklet=new AudioWorkletNode(ctx,'voice-packets',{numberOfOutputs:1,outputChannelCount:[1],channelCount:1,channelCountMode:'explicit'});
@@ -125,16 +188,18 @@ async function decodeVoice(id,part){
     const l=peers.get('in'+id);
     if(!l?.secret||(directReady(l)&&(!l.verify||performance.now()-(l.lastSound??-Infinity)<650))||!online.some(p=>p.user_id===id&&p.voice&&!p.silenced))return;
     if(typeof part?.data!=='string'||part.data.length>2700)return;
-    const bytes=Uint8Array.from(atob(part.data),s=>s.charCodeAt(0));
-    const raw=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.subarray(0,12)},l.secret,bytes.subarray(12)));
+    const bytes=voiceBytes(part.data);
+    const raw=await openVoice(l,part,bytes);
+    if(!raw)return;
     if(l.verify&&directReady(l)&&performance.now()-(l.lastSound??-Infinity)>=650){
         l.directHeard=false;mixVoice()
     }
-    if(directReady(l)||(raw.length!==720&&raw.length!==1800)||peers.get(l.key)!==l||!speakers||!gainFor(id))return;
+    if(directReady(l)||(raw.length!==720&&raw.length!==1800&&!(l.group&&raw.length===1440))||peers.get(l.key)!==l||!speakers||!gainFor(id))return;
     if(l.fast){
         const seq=new DataView(bytes.buffer).getUint32(8);
         if(seq<=(l.lastSeq||0))return;
-        l.lastSeq=seq
+        l.lastSeq=seq;
+        if(part.fast)l.receivedSeq=seq
     }
     const ctx=contextAudio||audioContext();
     if(ctx.state!=='running'){
@@ -146,6 +211,7 @@ async function decodeVoice(id,part){
         l.output?.disconnect();l.backupProbe?.disconnect();l.output=null
     }
     if(part.fast)l.fastFrames=(l.fastFrames||0)+1;
+    else l.lastPollAudio=performance.now();
     const buf=ctx.createBuffer(1,raw.length,12000),dst=buf.getChannelData(0);
     for(let i=0;i<dst.length;i++){
         const n=raw[i]-128;dst[i]=Math.sign(n)*Math.expm1(Math.abs(n)/127*Math.log(256))/255

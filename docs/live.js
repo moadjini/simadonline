@@ -2,7 +2,7 @@
 const campusLive=(()=>{
  const key=crypto.randomUUID?.()||'offline',headers={'X-Visit':key,'Content-Type':'application/json'};
  const pending=[],photos=new Map();
- let finished=false,waiting=false,clock,cursor=0,lastPose='',lastPulse=0,rosterKey='',boardKey='',chain=Promise.resolve();
+ let finished=false,waiting=false,clock,cursor=0,lastPose='',lastPulse=0,lastReply=0,rosterKey='',boardKey='',chain=Promise.resolve();
  async function request(args,path='',bytes=null){
     const res=await fetch('/live'+path,{method:'POST',headers:bytes?{'X-Visit':key,'Content-Type':'image/jpeg'}:headers,
      body:bytes||JSON.stringify(args),signal:AbortSignal.timeout(bytes?25000:9000)});
@@ -39,6 +39,7 @@ const campusLive=(()=>{
     }
  }
  function apply({id,players,board,events}){
+    lastReply=performance.now();
     profile.id=id;
     online=players.map(p=>({...p,presenting:p.seat===12,dance:p.pose?JSON.parse(p.pose)[3]||0:0}));
     const me=online.find(p=>p.user_id===profile.id);
@@ -108,9 +109,10 @@ const campusLive=(()=>{
     try{data=await request({op,arg,pose,cursor,packets})}
     catch(e){
        if(e.message==='Visit expired'&&!finished){
+         const hadMic=!!stream;
          stopVoice();rosterKey='';lastPose='';pending.length=0;
          apply(await request({op:'join',arg:identity(),pose:coords(state),cursor}));
-         notice('Reconnected to campus.');if(op==='sync')return
+         notice(hadMic?'Reconnected · Mic off. Tap the mic to speak.':'Reconnected to campus.');if(op==='sync')return
        }
        throw e
     }
@@ -149,8 +151,21 @@ const campusLive=(()=>{
  async function poll(){
     if(finished||waiting)return;
     waiting=true;
-    try{await send('sync')}catch(e){$('status').textContent=navigator.onLine?'Reconnecting…':'Offline';if(performance.now()-lastPulse>12000)stopVoice()}
-    finally{waiting=false;if(!finished)clock=setTimeout(poll,pending.length?8:online.some(p=>p.voice&&!!p.inside!==inCourtyard)?45:document.hidden?2500:online.length>1?225:950)}
+    try{await send('sync')}catch(e){
+        $('status').textContent=navigator.onLine?'Reconnecting…':'Offline';
+        // Idle players send their position infrequently. Measure outages from
+        // the last good response rather than the last change in position.
+        if(stream&&performance.now()-lastReply>12000){
+            stopVoice();notice('Connection lost · Mic off. Tap the mic after reconnecting.')
+        }
+    }finally{
+        waiting=false;
+        // A working direct or socket connection doesn't need rapid database
+        // polling. Signalling and fallback packets still wake the poll early.
+        const delayed=[...peers.values()].some(l=>!l.track&&l.lastPollAudio&&performance.now()-l.lastPollAudio<1800);
+        const delay=pending.length?8:delayed?45:document.hidden?2500:online.length>1?175:950;
+        if(!finished)clock=setTimeout(poll,delay)
+    }
  }
  function leave(){
     if(finished)return;finished=true;clearTimeout(clock);

@@ -206,3 +206,27 @@ for(const dance of [1,2,3,0]){
  assert.deepEqual(JSON.parse(row.pose),pose);
 }
 console.log('PASS three shared dances and return to idle');
+
+// A third user can observe the shared transport but is outside speech range.
+{
+    const links=new Map(),packets=[],inRange=new Set(['A','B']);
+    const env={crypto,atob,btoa,stream:{},directReady:()=>false,peers:links,gainFor:id=>+inRange.has(id),
+        voiceSocket:{ready:()=>true,group:(l,audio,keys)=>{packets.push({audio,keys});return true}}};
+    const group=runInNewContext(readFileSync('docs/relay.js','utf8')+'\n;({distributeAudio,openVoice,voiceBytes,sealVoice})',env);
+    for(const id of ['A','B','C'])links.set(id,{id,key:id,slot:id,track:{enabled:true},group:'speaker',fast:true,
+        secret:await crypto.subtle.generateKey({name:'AES-GCM',length:128},false,['encrypt','decrypt'])});
+    const send=async()=>group.distributeAudio([...links.values()],new Uint8Array(1440).fill(164));
+    const open=(id,slot,idx=0,audio=packets[idx].audio)=>group.openVoice(links.get(id),{audio,fast:true},group.voiceBytes(packets[idx].keys[slot]));
+    const individual=await group.sealVoice(links.get('A'),new Uint8Array(720).fill(100));
+    const decoded=await group.openVoice(links.get('A'),{},group.voiceBytes(individual));
+    assert.equal(decoded.length,720);assert.equal(decoded[0],100);
+    await send();
+    assert.equal(packets.length,1);
+    assert.deepEqual(Object.keys(packets[0].keys),['A','B']);
+    for(const id of inRange)assert.ok((await open(id,id)).every(x=>x===164));
+    await assert.rejects(open('C','B'));
+    inRange.delete('B');await send();
+    assert.deepEqual(Object.keys(packets[1].keys),['A']);
+    await assert.rejects(open('B','B',0,packets[1].audio));
+    console.log('PASS grouped voice, audience changes, wrong listener and swapped audio rejection')
+}

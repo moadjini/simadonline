@@ -26,7 +26,8 @@ async function serve(req){
     const options=new URLSearchParams(location.search);
     if(options.has('blocked'))Object.defineProperty(window,'RTCPeerConnection',{value:undefined});
     if(options.has('legacy'))Object.defineProperty(AudioContext.prototype,'audioWorklet',{value:undefined});
-    if(!options.has('socket'))Object.defineProperty(window,'WebSocket',{value:undefined});
+    if(options.has('crowd'))Object.defineProperty(window,'WebSocket',{value:parent.TestSocket});
+    else if(!options.has('socket'))Object.defineProperty(window,'WebSocket',{value:undefined});
     const realFetch=window.fetch;
     window.fetch=(url,args)=>realFetch(url,args?.method==='POST'?{...args,headers:{...args.headers,'x-test-delay':options.get('lag')||'35'}}:args);
     let captures=0;
@@ -46,6 +47,9 @@ async function serve(req){
       note:()=>$('testNote').textContent,
       networkMic:()=>!!stream||online.some(p=>p.voice),
       confirmed:()=>[...peers.values()].filter(l=>l.track&&l.played).length,
+      polling:()=>[...peers.values()].filter(l=>performance.now()-l.lastPollAudio<900).length,
+      currentFast:()=>[...peers.values()].filter(l=>l.fastFrames&&l.receivedSeq===l.lastSeq&&performance.now()-l.lastSound<550).length,
+      links:()=>[...peers.values()].filter(l=>l.track&&l.aliveUntil>performance.now()).length,
       fast:()=>[...peers.values()].filter(l=>l.fastFrames>4).length,
       courtyard:()=>room?.state()?.outside,
       total:()=>[...peers.values()].filter(l=>l.lastSound&&performance.now()-l.lastSound<550).length,

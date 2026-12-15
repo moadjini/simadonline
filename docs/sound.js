@@ -110,7 +110,7 @@ function mixVoice(){
         }
     }
 }
-let speakers=true,contextAudio,monitor,meterTimer,lastInput=0;
+let speakers=true,contextAudio,monitor,meterTimer,lastInput=0,voiceTopic=null;
 function audioContext(){
     if(!contextAudio||contextAudio.state==='closed'){
         const Audio=window.AudioContext||window.webkitAudioContext;
@@ -144,7 +144,7 @@ function closeOne(key){
 }
 function closePeer(id){closeOne('in'+id);closeOne('out'+id)}
 function stopVoice(){
-    stopRelay();clearInterval(meterTimer);monitor?.disconnect();monitor=null;
+    voiceTopic=null;stopRelay();clearInterval(meterTimer);monitor?.disconnect();monitor=null;
     stream?.getTracks().forEach(t=>t.stop());stream=null;microphone.update();
     for(const key of peers.keys())if(key.startsWith('out'))closeOne(key);
     label('voice',guest?'Test microphone locally':'Turn on microphone');
@@ -216,11 +216,15 @@ async function publishDescription(l){
     }
     if(peers.get(key)!==l)return;
     if(!description)description={type:l.track?'offer':'answer',sdp:''};
-    broadcast('signal',{to:id,token,pub,description,relayOnly:l.relayOnly,batch:true,fast:live,verify:true})
+    broadcast('signal',{to:id,token,pub,description,relayOnly:l.relayOnly,batch:true,fast:live,verify:true,group:l.group,slot:l.slot})
 }
 function callStudent(id,force=false){
     if(!stream||peers.has('out'+id))return;
     const l=linkFor(id,true,crypto.randomUUID(),force);
+    if(live){
+        voiceTopic??=crypto.randomUUID();
+        l.group=voiceTopic;l.slot=crypto.randomUUID()
+    }
     l.track=stream.getAudioTracks()[0].clone();
     l.track.enabled=gainFor(id)>0;
     if(l.pc)try{
@@ -292,6 +296,13 @@ async function receiveSound(id,payload){
         }
         l.fast=live&&payload.fast===true;
         l.verify=payload.verify===true;
+        // Require both endpoints to agree before using the grouped transport.
+        const uuid=value=>typeof value==='string'&&/^[a-f0-9-]{36}$/.test(value);
+        if(offer&&l.fast&&uuid(payload.group)&&uuid(payload.slot)){
+            l.group=payload.group;l.slot=payload.slot
+        }else if(!offer&&(l.group!==payload.group||l.slot!==payload.slot)){
+            l.group=l.slot=undefined
+        }
         if(l.pc)try{
             await l.pc.setRemoteDescription(description);
             for(const c of l.queue.splice(0))await l.pc.addIceCandidate(c).catch(()=>{})
