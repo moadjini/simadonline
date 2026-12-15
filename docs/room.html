@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
 <script src="hosting.js?v=4ae4561f07"></script>
-<title>Classroom E-3 · Online SIMAD</title><link rel="stylesheet" href="campus.css?v=2b0331beaf">
+<title>Classroom E-3 · Online SIMAD</title><link rel="stylesheet" href="campus.css?v=eb0610d181">
 <body class="room">
 <header class="overlay">
 <div class="location glass"><a class="mark" href="index.html" aria-label="Online SIMAD home"><img src="simad.png" alt="" width="34" height="34">SIMAD</a><b id="zone">Main campus</b></div>
@@ -13,6 +13,7 @@
 <button id="presenter" class="glass" hidden></button>
 <div id="aim" hidden></div>
 <button id="stick" aria-label="Drag to walk" hidden></button>
+<button id="unlockSound" class="glass" hidden>Tap to hear voice</button>
 <div id="micLevel" hidden>Mic <meter id="level" min="0" max="1" value="0"></meter></div>
 <div id="chatFeed" aria-live="polite" aria-relevant="additions"></div>
 <div id="notice" role="status"></div>
@@ -68,7 +69,7 @@
 <dialog id="preferences"><button>Close</button><h2>Room settings</h2>
 <p><label>Graphics <select id="quality"><option value="-1">2D seat map</option><option value="3">Compatibility 3D · CPU</option><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option></select></label></p>
 <p id="gpuNote" role="status"></p><div class="sound"><label>Speaker volume <input id="volume" type="range" min="0" max="100" value="85"></label>
-<button id="tone">Test sound</button><p id="audioInfo"></p></div>
+<button id="tone">Test sound</button><label id="voiceMode"><input type="checkbox" id="backupVoice"> Use backup voice if direct audio fails</label><p id="audioInfo"></p></div>
 <button id="camera" hidden>Center view</button><p>Walk with WASD or arrows. Hold Shift to run. Click to capture the mouse, or drag to look. Escape releases the mouse. Use E at the E-3 entrance and near desks, doors or the screen. B opens the screen. The presenter and class hear each other across the room. Other voices are clear up to 6 metres and fade out by 14 metres. Your mic turns off when you move between campus and class. If a direct connection fails, the class channel can relay mic audio. On touchscreens, drag the joystick and swipe to look. Tap a prompt to interact.</p><button id="finish" hidden>End lecture for everyone</button></dialog>
 <script src="crest.js"></script><script src="vendor/three.min.js"></script>
 <script src="layout.js"></script>
@@ -77,7 +78,7 @@
 <script src="avatars.js"></script>
 <script src="courtyard.js?v=d2521e74ec"></script><script src="software.js?v=b99c1643b3"></script>
 <script src="scene.js?v=aa473269cb"></script>
-<script src="config.js"></script><script src="backend.js"></script><script src="vendor/fflate.js"></script><script src="vendor/cfb.js"></script><script src="vendor/pdf.worker.js"></script><script src="vendor/pdf.js"></script><script src="documents.js"></script><script src="slides.js"></script><script src="relay.js"></script><script src="sound.js"></script><script src="account.js?v=812afe5108"></script><script src="profile.js"></script><script src="live.js?v=21156ab16d"></script><script src="app.js?v=a66cea7f8a"></script></body></html>
+<script src="config.js"></script><script src="backend.js"></script><script src="vendor/fflate.js"></script><script src="vendor/cfb.js"></script><script src="vendor/pdf.worker.js"></script><script src="vendor/pdf.js"></script><script src="documents.js"></script><script src="slides.js"></script><script src="relay.js?v=73c2cc9ddc"></script><script src="sound.js?v=3c2fa465b4"></script><script src="account.js?v=812afe5108"></script><script src="profile.js"></script><script src="live.js?v=fbc1adb570"></script><script src="app.js?v=a443c5142a"></script></body></html>
 
 
 

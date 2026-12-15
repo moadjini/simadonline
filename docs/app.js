@@ -141,6 +141,7 @@ function activePresenter(){return online.find(p=>p.presenting&&p.inside)}
 async function travel(outside){
     if(danceMode)setDance(0);
     if(transitioning)return;
+    const hadMic=!!stream;
     transitioning=true;document.body.classList.add('switching');
     try{
         if(live)await campusLive.send(outside?'campus':'enter');else if(!guest)await action(db,sid,outside?'campus':'enter');
@@ -148,7 +149,8 @@ async function travel(outside){
         if(!live)spawn=outside?{x:6.4,z:-11.52,yaw:Math.PI+.08,pitch:-.04}:null;
         if(!guest){stopVoice();if(!live)await refresh().catch(report)}
         graphics();spawn=null;if(live){campusLive.place();syncVoice()}
-        if(!outside)notice('E-3 · Walk to the screen and press E to present.');
+        if(hadMic)notice((outside?'Campus':'E-3')+' · Mic off. Tap the mic to speak here.');
+        else if(!outside)notice('E-3 · Walk to the screen and press E to present.');
     }catch(e){report(e)}finally{document.body.classList.remove('switching');transitioning=false}
 }
 async function takeBoard(){

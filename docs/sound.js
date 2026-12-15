@@ -14,54 +14,76 @@ function gainFor(id){
     const me=desks[seat];
     return nearbyGain(me?{x:me.x,z:me.z+.62}:room?.state()||(inCourtyard?campusStart:classEntrance),them,!inCourtyard&&(seat===12||person.presenting))
 }
+// A browser can accept the microphone but disallow RTCPeerConnection. In
+// that case exchange only the encryption keys and skip SDP/ICE altogether.
+const directReady=l=>l.pc?.connectionState==='connected'&&!l.relayOnly;
+function showSoundState(){
+    const volume=Number($('volume').value);
+    const audible=[...peers.values()].filter(l=>gainFor(l.id)>0);
+    const active=audible.filter(l=>directReady(l)||l.relay||l.frames);
+    const blocked=speakers&&audible.some(l=>!l.track)&&
+        (contextAudio?.state!=='running'||audible.some(l=>l.alerted&&l.audio?.paused&&!l.direct));
+    $('unlockSound').hidden=!blocked;
+    const state=guest?'':!audible.length?(stream?'Waiting for nearby players':''):
+        !active.length?'Connecting voice…':active.some(l=>l.relay||(!directReady(l)&&l.frames))?'Backup voice active':'Direct voice active';
+    const description=[speakers?'Speakers '+volume+'%':'Speakers muted',stream?(guest?'Local mic test':'Mic on'):'Mic off',state].filter(Boolean).join(' · ');
+    if($('audioInfo').textContent!==description)$('audioInfo').textContent=description
+}
 function mixVoice(){
-    for(const link of peers.values()){
-        const gain=gainFor(link.id);
-        if(link.track&&link.track.enabled!==(gain>0))link.track.enabled=gain>0;
-        if(link.output)link.output.gain.value=speakers&&link.pc.connectionState!=='connected'?gain*Number($('volume').value)/100:0;
-        if(link.audio){
-            const target=speakers?gain*Number($('volume').value)/100:0;
-            link.audio.muted=!!link.direct||!target;
-            if(link.direct){
-                link.direct.gain.setTargetAtTime(target,contextAudio.currentTime,.045)
-            }else{
-                try{link.audio.volume=target}catch{}
+    for(const l of peers.values()){
+        const gain=gainFor(l.id);
+        // Some networks finish negotiation but never deliver a media track.
+        // Ask for encrypted backup only after sustained transport mute, never
+        // based on how quietly a person is speaking.
+        if(directReady(l)&&!l.track&&gain>0&&(!l.receivedTrack||l.receivedTrack.muted||l.receivedTrack.readyState==='ended')){
+            const now=performance.now();
+            l.stalledSince??=now;
+            if(now-l.stalledSince>3000){
+                l.stalledSince=now;
+                broadcast('signal',{to:l.id,token:l.token,restart:true,relayOnly:true})
             }
+        }else l.stalledSince=null;
+        if(l.track&&l.track.enabled!==(gain>0))l.track.enabled=gain>0;
+        const target=speakers?gain*Number($('volume').value)/100:0;
+        const direct=directReady(l);
+        if(l.output)l.output.gain.setTargetAtTime(direct?0:target,contextAudio.currentTime,.025);
+        if(l.direct)l.direct.gain.setTargetAtTime(direct?target:0,contextAudio.currentTime,.025);
+        if(l.audio){
+            l.audio.muted=!!l.direct||!target||!direct;
+            if(!l.direct)try{l.audio.volume=target}catch{}
         }
     }
 }
-// One send-only audio connection per listener. Receiving never needs microphone access.
 let speakers=true,contextAudio,monitor,meterTimer;
 function audioContext(){
     if(!contextAudio||contextAudio.state==='closed'){
-        contextAudio=new AudioContext();workletReady=null
+        const Audio=window.AudioContext||window.webkitAudioContext;
+        contextAudio=new Audio({latencyHint:'interactive'});workletReady=null;
+        contextAudio.onstatechange=showSoundState
     }
-    contextAudio.resume().catch(()=>{});
+    if(contextAudio.state!=='running')contextAudio.resume().catch(()=>{});
     return contextAudio
 }
-function resumeSpeakers(){
-    if(!speakers)return;
+function resumeSpeakers(event){
+    if(!speakers||event?.target?.closest?.('#speaker'))return;
     audioContext();
-    for(const link of peers.values())if(link.audio?.paused){
-        link.audio.play().catch(()=>{
-            if(peers.get(link.key)!==link||link.alerted)return;
-            link.alerted=true;notice('Tap the speaker to allow audio.')
+    for(const l of peers.values())if(l.audio?.paused){
+        l.audio.play().then(()=>{l.alerted=false}).catch(()=>{
+            if(peers.get(l.key)===l&&!l.direct){l.alerted=true;showSoundState()}
         })
     }
 }
 function applyVolume(){
-    const volume=Number($('volume').value)/100;
     $('speaker').setAttribute('aria-pressed',String(speakers));
     label('speaker',speakers?'Mute speakers':'Enable speakers');
-    $('audioInfo').textContent=(speakers?'Speakers · '+Math.round(volume*100)+'%':'Speakers muted')+' · '+(stream?(guest?'Local mic test':'Mic on'):'Mic off');
-    mixVoice();
+    mixVoice();showSoundState();
     if(speakers&&[...peers.values()].some(l=>l.audio))resumeSpeakers()
 }
 function closeOne(key){
-    const link=peers.get(key);if(!link)return;
-    peers.delete(key);clearTimeout(link.timeout);clearTimeout(link.recover);
-    link.source?.disconnect();link.direct?.disconnect();link.output?.disconnect();link.track?.stop();link.pc.close();
-    if(link.audio){link.audio.srcObject=null;link.audio.remove()}
+    const l=peers.get(key);if(!l)return;
+    peers.delete(key);clearTimeout(l.timeout);clearTimeout(l.recover);
+    l.source?.disconnect();l.direct?.disconnect();l.output?.disconnect();l.track?.stop();l.pc?.close();
+    if(l.audio){l.audio.srcObject=null;l.audio.remove()}
 }
 function closePeer(id){closeOne('in'+id);closeOne('out'+id)}
 function stopVoice(){
@@ -71,103 +93,141 @@ function stopVoice(){
     label('voice',guest?'Test microphone locally':'Turn on microphone');
     $('voice').setAttribute('aria-pressed','false');$('micLevel').hidden=true;applyVolume()
 }
-function linkFor(id,out,token){
+function attachVoice(l,track){
+    if(track.kind!=='audio'||peers.get(l.key)!==l)return;
+    l.receivedTrack=track;
+    const audio=l.audio=document.createElement('audio');
+    audio.muted=true;audio.autoplay=true;audio.setAttribute('playsinline','');
+    audio.srcObject=new MediaStream([track]);document.body.append(audio);
+    // Build the gain graph even before the first gesture. Resume it on a tap.
+    try{
+        const ctx=audioContext();
+        l.source=ctx.createMediaStreamSource(audio.srcObject);
+        l.direct=ctx.createGain();l.direct.gain.value=0;
+        l.source.connect(l.direct).connect(ctx.destination)
+    }catch{l.direct=null}
+    applyVolume()
+}
+function linkFor(id,out,token,relayOnly=false){
     const key=(out?'out':'in')+id;
     closeOne(key);
-    const pc=new RTCPeerConnection({iceServers:window.campusConfig?.iceServers||[{urls:'stun:stun.l.google.com:19302'}]});
-    const link={pc,key,token,id};peers.set(key,link);
-    pc.onconnectionstatechange=()=>{
-        if(peers.get(key)!==link)return;
-        clearTimeout(link.recover);
-        if(pc.connectionState==='failed'||pc.connectionState==='disconnected'){
-            link.recover=setTimeout(()=>{
-                if(peers.get(key)!==link||pc.connectionState==='connected')return;
-                if(link.secret)relayIfNeeded(link);
-                else if(out){closeOne(key);syncVoice()}
-            },pc.connectionState==='failed'?0:1400)
-        }
-        if(pc.connectionState==='connected'){clearTimeout(link.timeout);link.relay=false}
-        mixVoice()
-    };
-    link.timeout=setTimeout(()=>{if(peers.get(key)===link&&pc.connectionState!=='connected'){
-        if(link.secret)relayIfNeeded(link);else{closeOne(key);if(out)syncVoice()}
-    }},11000);
-    if(!out)pc.ontrack=e=>{
-        if(e.track.kind!=='audio'||peers.get(key)!==link)return;
-        const audio=link.audio=document.createElement('audio');
-        audio.srcObject=new MediaStream([e.track]);audio.autoplay=true;
-        audio.setAttribute('playsinline','');document.body.append(audio);
-        // Route through a GainNode where HTML media volume is read-only.
-        try{
-            const ctx=audioContext();
-            if(ctx.state==='running'){
-                link.source=ctx.createMediaStreamSource(audio.srcObject);
-                link.direct=ctx.createGain();link.direct.gain.value=0;
-                link.source.connect(link.direct).connect(ctx.destination)
+    const l={key,token,id,relayOnly:relayOnly||$('backupVoice').checked,queue:[]};
+    peers.set(key,l);
+    if(out)l.timeout=setTimeout(()=>{
+        if(peers.get(key)!==l||directReady(l)||l.secret)return;
+        closeOne(key);syncVoice()
+    },6000);
+    if(l.relayOnly)return l;
+    try{
+        const pc=l.pc=new RTCPeerConnection({iceServers:window.campusConfig?.iceServers||[{urls:'stun:stun.l.google.com:19302'}]});
+        pc.onconnectionstatechange=()=>{
+            if(peers.get(key)!==l||l.pc!==pc)return;
+            if(directReady(l)){
+                clearTimeout(l.recover);clearTimeout(l.timeout);l.relay=false
+            }else if(out&&l.secret&&['failed','disconnected'].includes(pc.connectionState)){
+                relayIfNeeded(l)
             }
-        }catch{link.direct=null}
-        applyVolume()
-    };
-    return link
+            mixVoice();showSoundState()
+        };
+        if(!out)pc.ontrack=e=>attachVoice(l,e.track)
+    }catch{l.relayOnly=true}
+    return l
 }
-async function publishDescription(link){
-    const {pc,key,id,token}=link;
-    await pc.setLocalDescription();
-    if(pc.iceGatheringState!=='complete')await new Promise(done=>{
-        const timeout=setTimeout(done,1700);
-        pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete'){clearTimeout(timeout);done()}}
-    });
-    const pub=await keyShare(link);
-    if(peers.get(key)!==link)return;
-    const description=pc.localDescription.toJSON();
-    link.noIce=!description.sdp.includes('a=candidate:');
-    broadcast('signal',{to:id,token,pub,description});
-    pc.onicecandidate=e=>{
-        if(e.candidate&&peers.get(key)===link)broadcast('ice',{to:id,token,candidate:e.candidate.toJSON()})
+function backupOnly(l){
+    l.relayOnly=true;
+    l.pc?.close();l.pc=null;
+    l.queue.length=0
+}
+async function publishDescription(l){
+    const {pc,key,id,token}=l;
+    const pub=await keyShare(l);
+    if(peers.get(key)!==l)return;
+    let description;
+    if(pc){
+        try{
+            await pc.setLocalDescription();
+            // Trickle ICE as it arrives. The local description already contains
+            // candidates gathered before its publication.
+            description=pc.localDescription.toJSON();
+            pc.onicecandidate=e=>{
+                if(e.candidate&&peers.get(key)===l&&l.pc===pc)
+                    broadcast('ice',{to:id,token,candidate:e.candidate.toJSON()})
+            }
+        }catch{backupOnly(l)}
     }
+    if(peers.get(key)!==l)return;
+    if(!description)description={type:l.track?'offer':'answer',sdp:''};
+    broadcast('signal',{to:id,token,pub,description,relayOnly:l.relayOnly,batch:true})
 }
-function callStudent(id){
-    if(!stream||peers.has('out'+id)||!window.RTCPeerConnection)return;
-    const link=linkFor(id,true,crypto.randomUUID());
-    link.track=stream.getAudioTracks()[0].clone();
-    link.track.enabled=gainFor(id)>0;
-    link.pc.addTransceiver(link.track,{direction:'sendonly',streams:[new MediaStream([link.track])]});
-    publishDescription(link).catch(()=>{if(peers.get(link.key)===link)closeOne(link.key)})
+function callStudent(id,force=false){
+    if(!stream||peers.has('out'+id))return;
+    const l=linkFor(id,true,crypto.randomUUID(),force);
+    l.track=stream.getAudioTracks()[0].clone();
+    l.track.enabled=gainFor(id)>0;
+    if(l.pc)try{
+        const tr=l.pc.addTransceiver(l.track,{direction:'sendonly',streams:[new MediaStream([l.track])]});
+        const codecs=window.RTCRtpSender?.getCapabilities?.('audio')?.codecs;
+        if(codecs&&tr.setCodecPreferences){
+            const opus=c=>c.mimeType.toLowerCase()==='audio/opus';
+            try{tr.setCodecPreferences([...codecs.filter(opus),...codecs.filter(c=>!opus(c))])}catch{}
+        }
+    }catch{backupOnly(l)}
+    publishDescription(l).catch(e=>{if(peers.get(l.key)===l){closeOne(l.key);report(e)}})
 }
 function receiveIce(id,payload){
     if(payload?.to!==profile.id||!payload.candidate)return;
-    const link=['in','out'].map(k=>peers.get(k+id)).find(p=>p&&p.token===payload.token);
-    if(!link)return;
-    if(link.pc.remoteDescription)link.pc.addIceCandidate(payload.candidate).catch(()=>{});
-    else (link.queue??=[]).push(payload.candidate)
+    const l=['in','out'].map(k=>peers.get(k+id)).find(p=>p&&p.token===payload.token);
+    if(!l?.pc)return;
+    if(l.pc.remoteDescription)l.pc.addIceCandidate(payload.candidate).catch(()=>{});
+    else if(l.queue.length<64)l.queue.push(payload.candidate)
 }
 async function receiveSound(id,payload){
-    if(!window.RTCPeerConnection||payload?.to!==profile.id||id===profile.id)return;
+    if(payload?.to!==profile.id||id===profile.id||transitioning)return;
     const p=online.find(x=>x.user_id===id);
     if(!p||!!p.inside===inCourtyard)return;
     const {description,token}=payload;
+    if(payload.restart){
+        const current=peers.get('out'+id);
+        if(current&&current.token===token&&stream){
+            closeOne(current.key);callStudent(id,!!payload.relayOnly)
+        }
+        return
+    }
     if(!description||typeof token!=='string'||typeof description.sdp!=='string'||description.sdp.length>24000)return;
-    let link;
+    const offer=description.type==='offer';
+    if(!offer&&description.type!=='answer')return;
+    let l;
     try{
-        if(description.type==='offer'){
+        if(offer){
             if(!p.voice||p.silenced){
+                if(live)return;
                 await refresh();
-                if(!online.some(x=>x.user_id===id&&x.voice&&!x.silenced))return
+                if(!online.some(x=>x.user_id===id&&x.voice&&!x.silenced&&!!x.inside!==inCourtyard))return
             }
-            link=linkFor(id,false,token);await link.pc.setRemoteDescription(description);await pairWith(link,payload.pub);
-            await publishDescription(link)
-        }else if(description.type==='answer'){
-            link=peers.get('out'+id);
-            if(link?.token===token&&link.pc.signalingState==='have-local-offer'){
-                await link.pc.setRemoteDescription(description);await pairWith(link,payload.pub);
-                if(link.noIce||!description.sdp.includes('a=candidate:'))relayIfNeeded(link)
-            }
+            l=linkFor(id,false,token,!!payload.relayOnly)
+        }else{
+            l=peers.get('out'+id);
+            if(!l||l.token!==token||l.answered)return;
+            l.answered=true;l.batch=payload.batch===true;
+            if(payload.relayOnly)backupOnly(l)
         }
-        if(link?.pc.remoteDescription&&link.queue){
-            for(const c of link.queue)await link.pc.addIceCandidate(c).catch(()=>{});
-            link.queue=[]
+        if(l.pc)try{
+            await l.pc.setRemoteDescription(description);
+            for(const c of l.queue.splice(0))await l.pc.addIceCandidate(c).catch(()=>{})
+        }catch{backupOnly(l)}
+        if(peers.get(l.key)!==l)return;
+        await pairWith(l,payload.pub);
+        if(peers.get(l.key)!==l)return;
+        if(offer)await publishDescription(l);
+        else if(l.secret){
+            clearTimeout(l.timeout);
+            if(l.relayOnly)relayIfNeeded(l);
+            else l.recover=setTimeout(()=>relayIfNeeded(l),900)
         }
-    }catch{if(link&&peers.get(link.key)===link)closeOne(link.key)}
+        showSoundState()
+    }catch(e){
+        if(l&&peers.get(l.key)===l){closeOne(l.key);report(e)}
+    }
 }
 function syncVoice(){
     if(guest)return;
@@ -181,16 +241,23 @@ function syncVoice(){
 }
 function bindSound(){
     stopVoice();
+    $('voiceMode').hidden=guest;
+    $('unlockSound').onclick=()=>{speakers=true;resumeSpeakers();applyVolume()};
+    $('backupVoice').onchange=()=>{
+        for(const l of [...peers.values()]){
+            if(l.track)closeOne(l.key);
+            else broadcast('signal',{to:l.id,token:l.token,restart:true,relayOnly:$('backupVoice').checked})
+        }
+        syncVoice();resumeSpeakers();showSoundState()
+    };
     if(!guest){
-        for(const event of ['pointerdown','keydown'])window.addEventListener(event,resumeSpeakers);
+        for(const event of ['pointerdown','touchend','keydown'])window.addEventListener(event,resumeSpeakers);
         document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeSpeakers()})
-    }
-    if(!guest){
-        setInterval(mixVoice,350);
+        setInterval(()=>{mixVoice();showSoundState()},350);
         setInterval(()=>{if(stream&&!transitioning)syncVoice()},4000)
     }
     $('speaker').onclick=()=>{
-        const blocked=[...peers.values()].some(l=>l.alerted&&l.audio?.paused);
+        const blocked=!$('unlockSound').hidden;
         audioContext();speakers=blocked||!speakers;
         if(speakers&&!$('volume').valueAsNumber)$('volume').value=85;
         applyVolume();notice(speakers?'Speakers on':'Speakers muted')};
@@ -206,9 +273,16 @@ function bindSound(){
         $('voice').disabled=true;
         try{
             if(stream){stopVoice();if(!guest)await update('voice',false);return}
-            if(!navigator.mediaDevices?.getUserMedia||(!guest&&!window.RTCPeerConnection))throw Error('Voice needs HTTPS or localhost and a compatible browser.');
+            if(!navigator.mediaDevices?.getUserMedia)throw Error('Voice needs HTTPS or localhost and a compatible browser.');
             const ctx=audioContext();
-            stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
+            const zone=inCourtyard;
+            const input=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:{ideal:1},sampleRate:{ideal:48000}},video:false});
+            if(transitioning||zone!==inCourtyard){input.getTracks().forEach(t=>t.stop());return}
+            stream=input;
+            const mic=stream.getAudioTracks()[0];
+            if(!mic||mic.readyState==='ended')throw Error('No active microphone. Check your input device.');
+            mic.onmute=()=>notice('Your device paused the microphone. Check the input in browser settings.');
+            mic.onunmute=()=>notice('Microphone resumed.');
             const analyser=ctx.createAnalyser();analyser.fftSize=256;
             monitor=ctx.createMediaStreamSource(stream);monitor.connect(analyser);
             const data=new Float32Array(256);
@@ -217,7 +291,7 @@ function bindSound(){
             label('voice',guest?'Stop mic test':'Mute microphone');
             $('voice').setAttribute('aria-pressed','true');$('micLevel').hidden=false;
             if(guest)notice('Private mic test · Only you see the level.');
-            else await update('voice',true);
+            else {await update('voice',true);notice('Mic on · '+(!inCourtyard&&seat===12?'Everyone in E-3':'Nearby voice'))}
             applyVolume();syncVoice()
         }catch(e){
             stopVoice();
@@ -227,7 +301,3 @@ function bindSound(){
     };
     window.addEventListener('pagehide',()=>{stopVoice();for(const key of peers.keys())closeOne(key);contextAudio?.close()})
 }
-
-
-
-

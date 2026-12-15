@@ -265,3 +265,7 @@ body.room{--edge:max(12px,env(safe-area-inset-left),env(safe-area-inset-right));
  .room #waypoint,.room #presenter{left:calc(var(--edge) + 55px);transform:none;max-width:calc(100vw - 2*var(--edge) - 245px)}
 }
 @media(max-height:210px){#discussion[open]{gap:3px!important;padding:4px!important}#discussion h2{font-size:16px}#discussion>button{padding:2px 8px}}
+
+.room #unlockSound{position:fixed;bottom:calc(136px + var(--safe));left:50%;transform:translateX(-50%);z-index:5;font-size:14px;padding:9px 14px;background:#094f49;color:white;white-space:nowrap}
+.sound #backupVoice{display:inline;vertical-align:middle}
+.sound #voiceMode{width:100%;margin:2px 0}

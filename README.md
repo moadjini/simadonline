@@ -1,6 +1,6 @@
 # SIMAD Online
 
-[Open SIMAD Online](https://moadjini.github.io/simadonline/) · [Join multiplayer](https://simad-online.muad-mohamed-4473.chatgpt.site/room.html?live)
+[Open SIMAD Online](https://simad.sominvo.com/) · [Join multiplayer](https://simad.sominvo.com/room.html?live)
 
 Explore a virtual SIMAD University campus, meet classmates and walk into Classroom E-3. The multiplayer campus includes customizable avatars, proximity voice, chat, dances and a shared presentation screen. The architecture is an approximate reconstruction.
 
@@ -23,6 +23,14 @@ Open [localhost:5173](http://localhost:5173/). Open a second tab to test multipl
 - Press E at a door, desk or digital screen to interact.
 - Press G to dance. Move to stop.
 - On touchscreens, use the joystick and swipe to look.
+
+## Voice chat
+
+Join multiplayer on HTTPS or localhost. Tap the mic and allow access to speak. Listening works with the mic off. Voice stays at full volume through 6 metres and fades out at 14 metres. The presenter and everyone in E-3 can hear each other at any distance. Changing areas switches the mic off.
+
+If playback is blocked, tap **Tap to hear voice**. Settings includes a speaker test and a backup voice switch. Direct audio prefers WebRTC with Opus. The encrypted backup uses the existing message service and can have higher latency.
+
+For a local test, run `npm run build` then `node scripts/voice-test.mjs` with Node 24. Open the printed URL and start the two-player test. It uses generated tones and an in-memory campus. Add `?blocked&lag=150` to disable WebRTC and delay each response by 150 ms.
 
 ## GitHub Pages
 

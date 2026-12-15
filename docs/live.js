@@ -123,7 +123,19 @@ const campusLive=(()=>{
  }
  function signal(kind,data){
     if(kind==='voice-frame'){
-      for(const chunk of data.chunks)pending.push({to:chunk.to,kind,expires:performance.now()+420,data:{chunks:[chunk]}})
+      // Coalesce only frames already waiting for the next poll. This keeps
+      // a room of listeners within the worker's 24-message sync budget.
+      const now=performance.now();
+      for(const chunk of data.chunks){
+        const link=peers.get('out'+chunk.to);
+        const queued=link?.batch&&pending.find(p=>p.kind===kind&&p.to===chunk.to&&p.data.chunks[0].token===chunk.token);
+        if(queued){
+          if(queued.expires<=now)queued.data.chunks.length=0;
+          queued.data.chunks.push(chunk);
+          if(queued.data.chunks.length>7)queued.data.chunks.shift();
+          queued.expires=now+420
+        }else pending.push({to:chunk.to,kind,expires:now+420,data:{chunks:[chunk]}})
+      }
     }else if(kind==='signal'||kind==='ice'){
       const i=pending.findIndex(p=>p.kind==='voice-frame');
       pending.splice(i<0?pending.length:i,0,{to:data.to,kind,data})

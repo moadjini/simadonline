@@ -1,0 +1,57 @@
+<!doctype html><body><button id="run" disabled>Start two-player voice test</button><pre id="log"></pre>
+<script>
+const log=s=>document.getElementById('log').textContent+=s+'\n';
+window.testError=e=>log('Error '+e);
+const run=document.getElementById('run'),params=new URLSearchParams(location.search);
+const frames=[440,660].map(f=>{
+  const el=document.createElement('iframe');el.src='room.html?live&lite&tone='+f+'&'+params;
+  document.body.append(el);return el
+});
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const until=async(fn,timeout=12000)=>{
+  const start=performance.now();
+  while(!fn()){
+    if(performance.now()-start>timeout)throw Error('Timeout '+fn.toString());
+    await wait(30);
+  }
+};
+const clients=()=>frames.map(f=>f.contentWindow.testAudio);
+until(()=>clients().every(c=>c?.ready())).then(()=>run.disabled=false).catch(e=>log(e));
+run.onclick=async()=>{
+  run.disabled=true;const [a,b]=clients();
+  const stats=()=>log(JSON.stringify(clients().map(c=>c.status())));
+  const start=performance.now();
+  try{
+    await Promise.all([a.unlock(),b.unlock()]);
+    a.mic(); log('Starting audio');
+    await until(()=>b.level()>.01,16000);
+    log('Received audio in '+Math.round(performance.now()-start)+' ms');stats();
+    if(params.has('blocked')&&!b.relayed())throw Error('No backup playback');
+    if(b.captures())throw Error('Listener required a mic');
+    b.mic();await until(()=>a.level()>.01,16000);
+    log('Two-way audio');stats();
+    b.speaker();await wait(500);
+    if(!b.quiet()||b.level()>.001)throw Error('Speakers not muted');
+    b.speaker();await until(()=>b.level()>.01);log('Speaker mute / unmute passed');
+    a.mic();await until(()=>!b.listening());log('Mic off stops transmission');
+    a.mic();await until(()=>b.level()>.01,16000);
+    const both=()=>a.level()>.01&&b.level()>.01;
+    await until(both);
+    await b.move(30);await wait(900);
+    if(a.level()>.001||b.level()>.001)throw Error('Distance mute failed');
+    log('Outside voice range, both muted');
+    await a.present();await until(both);log('Presenter heard in both directions');
+    await a.release();await wait(900);
+    if(a.level()>.001||b.level()>.001)throw Error('Presenter audio continued after release');
+    await b.move(3.66);await until(both);
+    if(!params.has('blocked')){
+      b.backup();await until(()=>a.forced()&&b.forced()&&both());log('Manual backup switch passed');
+    }
+    let heard=0;
+    for(let n=0;n<50;n++){await wait(40);if(both())heard++}
+    log('Audio present in both directions for '+heard+'/50 samples');
+    if(heard<43)throw Error('Choppy playback');
+    log('PASS mic restart, proximity and screen audio');stats();
+  }catch(e){log('FAIL '+e);stats()}
+};
+</script>

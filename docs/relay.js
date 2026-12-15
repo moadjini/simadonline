@@ -1,4 +1,4 @@
-// Voice backup for browsers that negotiate WebRTC but cannot reach an ICE peer.
+// Encrypted voice backup when WebRTC is unavailable or the media path fails.
 // A short low-rate mono packet goes only to eligible, individually keyed links.
 const voiceCurve={name:'ECDH',namedCurve:'P-256'};
 let relaySource=null,relayWorklet=null,workletReady=null;
@@ -20,8 +20,8 @@ function stopRelay(){
     relaySource=relayWorklet=null
 }
 function relayTargets(){
-    return [...peers.values()].filter(l=>l.track?.enabled&&l.secret&&l.pc.connectionState!=='connected'&&
-        (l.relay||l.pc.connectionState==='failed')&&gainFor(l.id)>0)
+    return [...peers.values()].filter(l=>l.track?.enabled&&l.secret&&!directReady(l)&&
+        (l.relay||l.pc?.connectionState==='failed')&&gainFor(l.id)>0)
 }
 async function deliverVoice(samples){
     const recipients=relayTargets();
@@ -73,9 +73,9 @@ async function startRelay(){
     relaySource.connect(relayWorklet)
 }
 function relayIfNeeded(link){
-    if(peers.get(link.key)!==link||link.pc.connectionState==='connected'||!link.track)return;
+    if(peers.get(link.key)!==link||directReady(link)||!link.track||!stream)return;
     if(!link.secret){
-        if(link.pc.signalingState==='stable')notice('No audio path. Retry the mic or check the relay.');
+        if(link.pc?.signalingState==='stable')notice('No audio path. Retry the mic or check the relay.');
         return
     }
     link.relay=true;
@@ -84,21 +84,24 @@ function relayIfNeeded(link){
 // Preserve arrival order even if decryption resolves out of order.
 function playPacket(id,payload){
     const link=peers.get('in'+id);
-    if(!link)return Promise.resolve();
-    return link.playing=(link.playing||Promise.resolve()).catch(()=>{}).then(()=>{
-        if(peers.get(link.key)===link)return decodeVoice(id,payload)
+    if(!link||!Array.isArray(payload?.chunks))return Promise.resolve();
+    const parts=payload.chunks.filter(p=>p?.to===profile.id&&p.token===link.token).slice(-7);
+    return link.playing=(link.playing||Promise.resolve()).catch(()=>{}).then(async()=>{
+        for(const part of parts){
+            if(peers.get(link.key)!==link)return;
+            await decodeVoice(id,part)
+        }
     })
 }
-async function decodeVoice(id,payload){
-    if(!speakers||!Array.isArray(payload?.chunks)||gainFor(id)<=0)return;
+async function decodeVoice(id,part){
+    if(!speakers||gainFor(id)<=0)return;
     const l=peers.get('in'+id);
-    if(!l?.secret||l.pc.connectionState==='connected'||!online.some(p=>p.user_id===id&&p.voice&&!p.silenced))return;
-    const part=payload.chunks.find(p=>p?.to===profile.id&&p.token===l.token);
+    if(!l?.secret||directReady(l)||!online.some(p=>p.user_id===id&&p.voice&&!p.silenced))return;
     if(typeof part?.data!=='string'||part.data.length>2700)return;
     const bytes=Uint8Array.from(atob(part.data),s=>s.charCodeAt(0));
     const raw=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.subarray(0,12)},l.secret,bytes.subarray(12)));
-    if((raw.length!==720&&raw.length!==1800)||peers.get(l.key)!==l||!speakers||!gainFor(id))return;
-    const ctx=audioContext();
+    if(directReady(l)||(raw.length!==720&&raw.length!==1800)||peers.get(l.key)!==l||!speakers||!gainFor(id))return;
+    const ctx=contextAudio||audioContext();
     if(ctx.state!=='running'){
         if(!l.alerted){notice('Tap the speaker button to enable class audio.');l.alerted=true}
         return
@@ -112,11 +115,15 @@ async function decodeVoice(id,payload){
     // Start with modest headroom, expand after jitter, and drain bursts
     // without letting older packets overlap new speech.
     const now=ctx.currentTime,lead=(l.next||0)-now;
-    const base=live ? .115 : .075;
+    // Measure burst spacing, then let playback absorb a delayed poll without
+    // accumulating an unbounded queue or replaying seconds of stale speech.
+    const spacing=now-(l.arrived??now);l.arrived=now;
+    if(spacing>.025&&spacing<.85)l.spacing=l.spacing?l.spacing*.7+spacing*.3:spacing;
+    const base=live?Math.min(.32,Math.max(.11,(l.spacing||0)*.8)):.075;
     l.bufferTime??=base;
     if(!l.next||lead<.006){
         const gap=l.next&&lead>-.32;
-        l.bufferTime=gap?Math.min(.255,l.bufferTime+.035):base;
+        l.bufferTime=gap?Math.min(.36,Math.max(base,l.bufferTime+.045)):base;
         l.next=now+l.bufferTime;
         for(let i=0;i<30;i++)dst[i]*=i/30
     }else if(lead>.58)return;
