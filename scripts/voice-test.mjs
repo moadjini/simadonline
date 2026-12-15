@@ -1,5 +1,5 @@
 // Local browser test, never included in the deployed site. No real microphone,
-// production calls, user data, or live server needed. Run after npm run build.
+// public campus visits or user data. The opt-in socket check uses Supabase.
 import http from 'node:http';
 import {readFileSync} from 'node:fs';
 import {DB} from './sandbox.mjs';
@@ -25,6 +25,8 @@ async function serve(req){
     const simulated=`<script>
     const options=new URLSearchParams(location.search);
     if(options.has('blocked'))Object.defineProperty(window,'RTCPeerConnection',{value:undefined});
+    if(options.has('legacy'))Object.defineProperty(AudioContext.prototype,'audioWorklet',{value:undefined});
+    if(!options.has('socket'))Object.defineProperty(window,'WebSocket',{value:undefined});
     const realFetch=window.fetch;
     window.fetch=(url,args)=>realFetch(url,args?.method==='POST'?{...args,headers:{...args.headers,'x-test-delay':options.get('lag')||'35'}}:args);
     let captures=0;
@@ -40,6 +42,14 @@ async function serve(req){
     window.testAudio={
       ready:() => navigator.mediaDevices===syntheticDevices&&!$('tools').hidden,
       captures:()=>captures,
+      checkMic:()=>{$('settings').click();$('micTest').click()},
+      note:()=>$('testNote').textContent,
+      networkMic:()=>!!stream||online.some(p=>p.voice),
+      confirmed:()=>[...peers.values()].filter(l=>l.track&&l.played).length,
+      fast:()=>[...peers.values()].filter(l=>l.fastFrames>4).length,
+      courtyard:()=>room?.state()?.outside,
+      total:()=>[...peers.values()].filter(l=>l.lastSound&&performance.now()-l.lastSound<550).length,
+      end:()=>{stopVoice();campusLive.leave()},
       move:async x=>{classEntrance.x=x;await campusLive.send('sync')},
       present:()=>update('claim',''),
       release:()=>update('release',''),

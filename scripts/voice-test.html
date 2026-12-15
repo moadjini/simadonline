@@ -1,10 +1,11 @@
-<!doctype html><body><button id="run" disabled>Start two-player voice test</button><pre id="log"></pre>
+<!doctype html><body><button id="run" disabled>Start voice test</button><pre id="log"></pre>
 <script>
 const log=s=>document.getElementById('log').textContent+=s+'\n';
 window.testError=e=>log('Error '+e);
 const run=document.getElementById('run'),params=new URLSearchParams(location.search);
-const frames=[440,660].map(f=>{
-  const el=document.createElement('iframe');el.src='room.html?live&lite&tone='+f+'&'+params;
+const trio=params.has('trio');
+const frames=(trio?[440,660,880]:[440,660]).map(f=>{
+  const el=document.createElement('iframe');el.src='room.html?live&'+(trio?'cpu':'lite')+'&tone='+f+'&'+params;
   document.body.append(el);return el
 });
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -23,6 +24,32 @@ run.onclick=async()=>{
   const start=performance.now();
   try{
     await Promise.all([a.unlock(),b.unlock()]);
+    if(params.has('local')){
+      a.checkMic();
+      await until(()=>a.note().includes('Playing your voice'));
+      if(a.networkMic()||b.networkMic()||b.listening())throw Error('Private test went online');
+      await until(()=>a.note().includes('Mic signal detected'));
+      if(a.networkMic()||b.networkMic()||b.listening())throw Error('Unexpected voice link');
+      log('PASS private test detected signal, with network mic off');return
+    }
+    if(trio){
+      const group=clients();
+      await until(()=>group.every(c=>c.courtyard()));
+      group.forEach(c=>c.mic());log('Three concurrent campus mics');
+      await until(()=>group.every(c=>c.total()===2),20000);
+      log('Each player received two audio streams');
+      if(params.has('socket')){
+        await until(()=>group.every(c=>c.fast()===2));
+        log('All six streams received through Supabase');
+      }
+      await until(()=>group.every(c=>c.confirmed()===2));
+      log('All receivers confirmed playback');
+      let audible=0;
+      for(let n=0;n<50;n++){await wait(50);if(group.every(c=>c.level()>.01))audible++}
+      log('Concurrent sound at all three players '+audible+'/50');
+      if(audible<43)throw Error('Choppy group playback');
+      log('PASS three-player campus');return
+    }
     a.mic(); log('Starting audio');
     await until(()=>b.level()>.01,16000);
     log('Received audio in '+Math.round(performance.now()-start)+' ms');stats();
@@ -30,6 +57,8 @@ run.onclick=async()=>{
     if(b.captures())throw Error('Listener required a mic');
     b.mic();await until(()=>a.level()>.01,16000);
     log('Two-way audio');stats();
+    await until(()=>a.confirmed()&&b.confirmed());log('Both receivers confirmed playback');
+    if(params.has('socket')){await until(()=>a.fast()&&b.fast());log('Socket playback confirmed')}
     b.speaker();await wait(500);
     if(!b.quiet()||b.level()>.001)throw Error('Speakers not muted');
     b.speaker();await until(()=>b.level()>.01);log('Speaker mute / unmute passed');
@@ -52,6 +81,6 @@ run.onclick=async()=>{
     log('Audio present in both directions for '+heard+'/50 samples');
     if(heard<43)throw Error('Choppy playback');
     log('PASS mic restart, proximity and screen audio');stats();
-  }catch(e){log('FAIL '+e);stats()}
+  }catch(e){log('FAIL '+e);stats()}finally{clients().forEach(c=>c.end())}
 };
 </script>

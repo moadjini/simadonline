@@ -16,7 +16,42 @@ function gainFor(id){
 }
 // A browser can accept the microphone but disallow RTCPeerConnection. In
 // that case exchange only the encryption keys and skip SDP/ICE altogether.
-const directReady=l=>l.pc?.connectionState==='connected'&&!l.relayOnly;
+const connectedVoice=l=>l.pc?.connectionState==='connected'&&!l.relayOnly;
+// An ICE connection alone doesn't prove the remote browser has received audio.
+const directReady=l=>connectedVoice(l)&&(!l.verify||l.directHeard);
+const voiceSamples=new Float32Array(4096);
+function audibleSignal(node){
+    if(!node)return false;
+    node.getFloatTimeDomainData(voiceSamples);
+    return voiceSamples.some(sample=>Math.abs(sample)>.0003)
+}
+function verifyPlayback(){
+    if(contextAudio?.state!=='running')return;
+    const now=performance.now();
+    for(const l of peers.values()){
+        if(l.track){
+            // Re-check the backup path when the speaker has input but
+            // acknowledgements from a previously working receiver stop.
+            if(l.verify&&directReady(l)&&now-l.played>8500&&now-lastInput<400&&gainFor(l.id)>0){
+                l.directHeard=false;relayIfNeeded(l)
+            }
+            continue
+        }
+        if(!speakers||gainFor(l.id)<=0)continue;
+        const direct=connectedVoice(l)&&audibleSignal(l.probe);
+        const backup=!direct&&audibleSignal(l.backupProbe);
+        if(!direct&&!backup)continue;
+        if(direct&&!l.directHeard){
+            l.directHeard=true;
+            mixVoice()
+        }
+        l.lastSound=now;
+        if(l.verify&&(!l.receipt||now-l.receipt>4500||l.viaDirect!==!!direct)){
+            l.receipt=now;l.viaDirect=!!direct;
+            broadcast('signal',{to:l.id,token:l.token,played:direct?'direct':'backup'})
+        }
+    }
+}
 function showSoundState(){
     const volume=Number($('volume').value);
     const audible=[...peers.values()].filter(l=>gainFor(l.id)>0);
@@ -26,7 +61,14 @@ function showSoundState(){
     $('unlockSound').hidden=!blocked;
     const state=guest?'':!audible.length?(stream?'Waiting for nearby players':''):
         !active.length?'Connecting voice…':active.some(l=>l.relay||(!directReady(l)&&l.frames))?'Backup voice active':'Direct voice active';
-    const description=[speakers?'Speakers '+volume+'%':'Speakers muted',stream?(guest?'Local mic test':'Mic on'):'Mic off',state].filter(Boolean).join(' · ');
+    const now=performance.now();
+    const received=audible.filter(l=>now-l.lastSound<2000).length;
+    const confirmed=audible.filter(l=>now-l.played<8500).length;
+    const progress=received?'Receiving sound from '+received:'';
+    const sent=stream&&confirmed?'Playback confirmed by '+confirmed:'';
+    const description=[speakers?'Speakers '+volume+'%':'Speakers muted',stream?(guest?'Local mic test':'Mic on'):'Mic off',state,progress,sent].filter(Boolean).join(' · ');
+    const hint=guest?'Private test':!audible.length?'No one nearby':now-lastInput>5500?'Check input':confirmed?confirmed+' receiving':!active.length?'Connecting…':'Speak to test';
+    if(stream&&$('micHint').textContent!==hint)$('micHint').textContent=hint;
     if($('audioInfo').textContent!==description)$('audioInfo').textContent=description
 }
 function mixVoice(){
@@ -35,7 +77,7 @@ function mixVoice(){
         // Some networks finish negotiation but never deliver a media track.
         // Ask for encrypted backup only after sustained transport mute, never
         // based on how quietly a person is speaking.
-        if(directReady(l)&&!l.track&&gain>0&&(!l.receivedTrack||l.receivedTrack.muted||l.receivedTrack.readyState==='ended')){
+        if(connectedVoice(l)&&!l.track&&gain>0&&(!l.receivedTrack||l.receivedTrack.muted||l.receivedTrack.readyState==='ended')){
             const now=performance.now();
             l.stalledSince??=now;
             if(now-l.stalledSince>3000){
@@ -54,7 +96,7 @@ function mixVoice(){
         }
     }
 }
-let speakers=true,contextAudio,monitor,meterTimer;
+let speakers=true,contextAudio,monitor,meterTimer,lastInput=0;
 function audioContext(){
     if(!contextAudio||contextAudio.state==='closed'){
         const Audio=window.AudioContext||window.webkitAudioContext;
@@ -81,6 +123,7 @@ function applyVolume(){
 }
 function closeOne(key){
     const l=peers.get(key);if(!l)return;
+    voiceSocket.remove(l);l.probe?.disconnect();l.backupProbe?.disconnect();
     peers.delete(key);clearTimeout(l.timeout);clearTimeout(l.recover);
     l.source?.disconnect();l.direct?.disconnect();l.output?.disconnect();l.track?.stop();l.pc?.close();
     if(l.audio){l.audio.srcObject=null;l.audio.remove()}
@@ -88,7 +131,7 @@ function closeOne(key){
 function closePeer(id){closeOne('in'+id);closeOne('out'+id)}
 function stopVoice(){
     stopRelay();clearInterval(meterTimer);monitor?.disconnect();monitor=null;
-    stream?.getTracks().forEach(t=>t.stop());stream=null;
+    stream?.getTracks().forEach(t=>t.stop());stream=null;microphone.update();
     for(const key of peers.keys())if(key.startsWith('out'))closeOne(key);
     label('voice',guest?'Test microphone locally':'Turn on microphone');
     $('voice').setAttribute('aria-pressed','false');$('micLevel').hidden=true;applyVolume()
@@ -104,7 +147,8 @@ function attachVoice(l,track){
         const ctx=audioContext();
         l.source=ctx.createMediaStreamSource(audio.srcObject);
         l.direct=ctx.createGain();l.direct.gain.value=0;
-        l.source.connect(l.direct).connect(ctx.destination)
+        l.probe=ctx.createAnalyser();l.probe.fftSize=4096;
+        l.source.connect(l.probe).connect(l.direct).connect(ctx.destination)
     }catch{l.direct=null}
     applyVolume()
 }
@@ -116,12 +160,13 @@ function linkFor(id,out,token,relayOnly=false){
     if(out)l.timeout=setTimeout(()=>{
         if(peers.get(key)!==l||directReady(l)||l.secret)return;
         closeOne(key);syncVoice()
-    },6000);
+    },10000);
     if(l.relayOnly)return l;
     try{
         const pc=l.pc=new RTCPeerConnection({iceServers:window.campusConfig?.iceServers||[{urls:'stun:stun.l.google.com:19302'}]});
         pc.onconnectionstatechange=()=>{
             if(peers.get(key)!==l||l.pc!==pc)return;
+            if(!connectedVoice(l))l.directHeard=false;
             if(directReady(l)){
                 clearTimeout(l.recover);clearTimeout(l.timeout);l.relay=false
             }else if(out&&l.secret&&['failed','disconnected'].includes(pc.connectionState)){
@@ -157,7 +202,7 @@ async function publishDescription(l){
     }
     if(peers.get(key)!==l)return;
     if(!description)description={type:l.track?'offer':'answer',sdp:''};
-    broadcast('signal',{to:id,token,pub,description,relayOnly:l.relayOnly,batch:true})
+    broadcast('signal',{to:id,token,pub,description,relayOnly:l.relayOnly,batch:true,fast:live,verify:true})
 }
 function callStudent(id,force=false){
     if(!stream||peers.has('out'+id))return;
@@ -186,6 +231,16 @@ async function receiveSound(id,payload){
     const p=online.find(x=>x.user_id===id);
     if(!p||!!p.inside===inCourtyard)return;
     const {description,token}=payload;
+    if(payload.played==='direct'||payload.played==='backup'){
+        const link=peers.get('out'+id);
+        if(link&&link.token===token){
+            link.played=performance.now();
+            link.directHeard=payload.played==='direct';
+            if(directReady(link)){clearTimeout(link.recover);link.relay=false}
+            else if(!link.relay)relayIfNeeded(link)
+        }
+        return
+    }
     if(payload.restart){
         const current=peers.get('out'+id);
         if(current&&current.token===token&&stream){
@@ -211,6 +266,8 @@ async function receiveSound(id,payload){
             l.answered=true;l.batch=payload.batch===true;
             if(payload.relayOnly)backupOnly(l)
         }
+        l.fast=live&&payload.fast===true;
+        l.verify=payload.verify===true;
         if(l.pc)try{
             await l.pc.setRemoteDescription(description);
             for(const c of l.queue.splice(0))await l.pc.addIceCandidate(c).catch(()=>{})
@@ -218,10 +275,11 @@ async function receiveSound(id,payload){
         if(peers.get(l.key)!==l)return;
         await pairWith(l,payload.pub);
         if(peers.get(l.key)!==l)return;
+        voiceSocket.add(l);
         if(offer)await publishDescription(l);
         else if(l.secret){
             clearTimeout(l.timeout);
-            if(l.relayOnly)relayIfNeeded(l);
+            if(l.relayOnly||l.verify)relayIfNeeded(l);
             else l.recover=setTimeout(()=>relayIfNeeded(l),900)
         }
         showSoundState()
@@ -240,7 +298,7 @@ function syncVoice(){
     }
 }
 function bindSound(){
-    stopVoice();
+    microphone.bind();stopVoice();
     $('voiceMode').hidden=guest;
     $('unlockSound').onclick=()=>{speakers=true;resumeSpeakers();applyVolume()};
     $('backupVoice').onchange=()=>{
@@ -253,6 +311,7 @@ function bindSound(){
     if(!guest){
         for(const event of ['pointerdown','touchend','keydown'])window.addEventListener(event,resumeSpeakers);
         document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeSpeakers()})
+        setInterval(verifyPlayback,90);
         setInterval(()=>{mixVoice();showSoundState()},350);
         setInterval(()=>{if(stream&&!transitioning)syncVoice()},4000)
     }
@@ -273,10 +332,10 @@ function bindSound(){
         $('voice').disabled=true;
         try{
             if(stream){stopVoice();if(!guest)await update('voice',false);return}
-            if(!navigator.mediaDevices?.getUserMedia)throw Error('Voice needs HTTPS or localhost and a compatible browser.');
             const ctx=audioContext();
             const zone=inCourtyard;
-            const input=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:{ideal:1},sampleRate:{ideal:48000}},video:false});
+            const input=await microphone.open();
+            if(ctx.state!=='running')ctx.resume().catch(()=>{});
             if(transitioning||zone!==inCourtyard){input.getTracks().forEach(t=>t.stop());return}
             stream=input;
             const mic=stream.getAudioTracks()[0];
@@ -286,7 +345,13 @@ function bindSound(){
             const analyser=ctx.createAnalyser();analyser.fftSize=256;
             monitor=ctx.createMediaStreamSource(stream);monitor.connect(analyser);
             const data=new Float32Array(256);
-            meterTimer=setInterval(()=>{analyser.getFloatTimeDomainData(data);$('level').value=Math.min(1,Math.max(...data.map(Math.abs))*4)},90);
+            lastInput=performance.now();
+            meterTimer=setInterval(()=>{
+                analyser.getFloatTimeDomainData(data);
+                const peak=Math.max(...data.map(Math.abs));
+                if(peak>.0006)lastInput=performance.now();
+                $('level').value=Math.min(1,peak*4)
+            },90);
             stream.getAudioTracks()[0].onended=()=>{stopVoice();if(!guest)update('voice',false).catch(report)};
             label('voice',guest?'Stop mic test':'Mute microphone');
             $('voice').setAttribute('aria-pressed','true');$('micLevel').hidden=false;
@@ -295,9 +360,8 @@ function bindSound(){
             applyVolume();syncVoice()
         }catch(e){
             stopVoice();
-            const hints={NotAllowedError:'Allow microphone access for this site in browser settings, then retry.',NotFoundError:'No microphone found. Connect one and try again.',NotReadableError:'Microphone is busy. Close other apps using it and retry.'};
-            report(hints[e.name]?Error(hints[e.name]):e)
-        }finally{$('voice').disabled=false}
+            report(e)
+        }finally{$('voice').disabled=false;microphone.update()}
     };
     window.addEventListener('pagehide',()=>{stopVoice();for(const key of peers.keys())closeOne(key);contextAudio?.close()})
 }

@@ -269,3 +269,9 @@ body.room{--edge:max(12px,env(safe-area-inset-left),env(safe-area-inset-right));
 .room #unlockSound{position:fixed;bottom:calc(136px + var(--safe));left:50%;transform:translateX(-50%);z-index:5;font-size:14px;padding:9px 14px;background:#094f49;color:white;white-space:nowrap}
 .sound #backupVoice{display:inline;vertical-align:middle}
 .sound #voiceMode{width:100%;margin:2px 0}
+
+.sound .micChoice{min-width:0;flex:1 1 52%;margin:0}
+.sound #micDevice{display:block;width:100%;max-width:100%;font-size:14px;margin-top:4px}
+.sound #testNote{margin:0 0 5px;font-weight:400}
+#micHint{margin-left:3px}
+.room #micLevel{color:white;pointer-events:none}

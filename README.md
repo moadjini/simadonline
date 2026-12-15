@@ -28,9 +28,11 @@ Open [localhost:5173](http://localhost:5173/). Open a second tab to test multipl
 
 Join multiplayer on HTTPS or localhost. Tap the mic and allow access to speak. Listening works with the mic off. Voice stays at full volume through 6 metres and fades out at 14 metres. The presenter and everyone in E-3 can hear each other at any distance. Changing areas switches the mic off.
 
-If playback is blocked, tap **Tap to hear voice**. Settings includes a speaker test and a backup voice switch. Direct audio prefers WebRTC with Opus. The encrypted backup uses the existing message service and can have higher latency.
+If playback is blocked, tap **Tap to hear voice**. With your mic muted, open Settings to choose an input and use **Test my mic** for three seconds of private playback. **Test sound** checks the speakers. The receiving count beside the meter reflects recent playback acknowledgements from other browsers. It cannot tell whether a physical speaker is muted.
 
-For a local test, run `npm run build` then `node scripts/voice-test.mjs` with Node 24. Open the printed URL and start the two-player test. It uses generated tones and an in-memory campus. Add `?blocked&lag=150` to disable WebRTC and delay each response by 150 ms.
+Direct voice prefers WebRTC with Opus. Updated clients start encrypted backup until the receiving browser detects direct sound. On the public campus, each pair exchanges a random topic through the campus server and uses Supabase Realtime for encrypted voice packets. The existing message relay handles WebSocket outages and older clients. Assigned classes keep their existing private channels.
+
+For a local test, run `npm run build` then `node scripts/voice-test.mjs` with Node 24. Open the printed URL and start the two-player test. It uses generated tones and an in-memory campus. Add `?blocked&lag=150` to disable WebRTC and delay each response by 150 ms. Use `?local` to check private playback. The default harness disables WebSockets. Use `?trio&socket&blocked&lag=525` for three simultaneous 3D players with generated audio sent through the configured Supabase project. That test still uses the local database for signalling and presence. Add `legacy` to simulate missing AudioWorklet support.
 
 ## GitHub Pages
 
