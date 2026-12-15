@@ -230,3 +230,51 @@ console.log('PASS three shared dances and return to idle');
     await assert.rejects(open('B','B',0,packets[1].audio));
     console.log('PASS grouped voice, audience changes, wrong listener and swapped audio rejection')
 }
+
+// Exercise the actual avatar hierarchy with a silent and a speaking peer.
+{
+    const g={AbortController,performance:{now:()=>100},desks:[{x:0,z:0}],peers:new Map(),inCourtyard:false,
+        document:{createElement:()=>({getContext:()=>({beginPath(){},roundRect(){},fill(){},arc(){},fillText(){}})})}};
+    const T=runInNewContext(readFileSync('docs/vendor/three.min.js','utf8')+';THREE',g);
+    const scene=new T.Scene();
+    const actor=runInNewContext(sound+'\n'+readFileSync('docs/avatars.js','utf8')+`
+        contextAudio={state:'running'};gainFor=()=>1;
+        ({remoteStudents,verifyPlayback,mute:()=>speakers=false})`,g);
+    const models=actor.remoteStudents(T,scene);
+    const person={user_id:'A',voice:true,seat:null,name:'Student'};
+    const sync=(overrides={})=>models.sync([{...person,...overrides}]);
+    let volume=0,now=100;
+    g.performance.now=()=>now;
+    const probe={getFloatTimeDomainData:buffer=>buffer.fill(volume)};
+    const input={id:'A',backupProbe:probe};
+    g.peers.set('inA',input);
+    function frames(n){
+        let changed;
+        while(n--){now+=20;if(n%5===0)actor.verifyPlayback();changed=models.tick(.02,now)}
+        return changed
+    }
+    sync();frames(40);
+    const shoulders=scene.children[0].children[0].children.filter(o=>o.isGroup&&o.position.y>.4);
+    assert.equal(shoulders.length,2);
+    const elbows=shoulders.map(o=>o.children.find(c=>c.isGroup));
+    const wrists=elbows.map(o=>o.children.find(c=>c.isGroup));
+    assert.equal(frames(10),false);
+    volume=.001;assert.equal(frames(20),false);
+    volume=.08;assert.equal(frames(30),true);
+    assert(wrists.some(w=>Math.abs(w.rotation.y)>.35));
+    const first=elbows.map(e=>e.rotation.x);
+    frames(20);assert(elbows.some((e,i)=>Math.abs(first[i]-e.rotation.x)>.01));
+    sync({seat:0,hand:true});frames(50);
+    assert.equal(shoulders[0].rotation.x,-2.89);
+    assert.equal(wrists[0].rotation.y,0);
+    assert(Math.abs(wrists[1].rotation.y)>.35);
+    volume=0;frames(80);assert.equal(elbows[1].rotation.x,-.94);
+    sync({dance:2});volume=.06;frames(40);
+    assert(wrists.every(w=>w.rotation.y===0));
+    sync();input.pc={connectionState:'connected'};input.directHeard=true;
+    input.probe=probe;delete input.backupProbe;
+    frames(40);assert(wrists.some(w=>Math.abs(w.rotation.y)>.3));
+    actor.mute();assert.equal(frames(80),false);
+    assert(elbows.every(e=>e.rotation.x===-.17));
+    console.log('PASS direct and backup speech gestures, seated hand raise, dancing, silence and mute')
+}

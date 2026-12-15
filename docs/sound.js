@@ -31,6 +31,22 @@ function audibleSignal(node){
     node.getFloatTimeDomainData(voiceSamples);
     return voiceSamples.some(sample=>Math.abs(sample)>.0003)
 }
+// Reuse the last successful playback probe. Keep the animation threshold
+// separate from the much more sensitive transport health check.
+function measureSpeech(link,now){
+    let energy=0;
+    for(let i=0;i<voiceSamples.length;i+=4)energy+=voiceSamples[i]*voiceSamples[i];
+    const rms=Math.sqrt(energy*4/voiceSamples.length);
+    if(rms<.003)return;
+    link.speechAt=now;
+    link.emphasis=Math.min(1,Math.sqrt(rms*14))
+}
+function speechLevel(id,now){
+    if(!speakers||contextAudio?.state!=='running')return 0;
+    const link=peers.get('in'+id);
+    if(link?.speechAt==null||now-link.speechAt>240||!gainFor(id))return 0;
+    return link.emphasis
+}
 function verifyPlayback(){
     if(contextAudio?.state!=='running')return;
     const now=performance.now();
@@ -47,6 +63,7 @@ function verifyPlayback(){
         const direct=connectedVoice(l)&&audibleSignal(l.probe);
         const backup=!direct&&audibleSignal(l.backupProbe);
         if(!direct&&!backup)continue;
+        measureSpeech(l,now);
         if(direct&&!l.directHeard){
             l.directHeard=true;
             mixVoice()

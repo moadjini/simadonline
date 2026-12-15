@@ -92,9 +92,10 @@ function remoteStudents(T,scene,invalidate=()=>{}){
             const elbow=new T.Group();shoulder.add(elbow);elbow.position.y=-.278;
             part(elbow,sleeve,0,-.112,0,.119,.322,.125);
             part(elbow,cloth,0,-.239,0,.117,.069,.118);
-            part(elbow,brown,0,-.31,.015,.089,.149,.091,true);
-            part(elbow,brown,-sign*.048,-.304,.042,.039,.071,.044,true);
-            arms.push({shoulder,shirt,elbow});
+            const wrist=new T.Group();wrist.position.y=-.254;elbow.add(wrist);
+            part(wrist,brown,0,-.056,.015,.076,.149,.101,true);
+            part(wrist,brown,-sign*.04,-.05,.049,.039,.071,.044,true);
+            arms.push({shoulder,shirt,elbow,wrist});
             const hip=new T.Group();hip.position.set(sign*.105,.892,0);root.add(hip);
             part(hip,0x24354a,0,-.207,0,.192,.537,.215);
             const knee=new T.Group();knee.position.set(0,-.408,0);hip.add(knee);
@@ -116,7 +117,11 @@ function remoteStudents(T,scene,invalidate=()=>{}){
         if(typeof inCourtyard!=='undefined'&&inCourtyard)root.position.set(campusStart.x,0,campusStart.z);
         else root.position.set(3.64,0,4.79);
         sprite.visible=!person.local;
-        return {root,rig,sprite,target:root.position.clone(),arms,legs,torso,heading:Math.PI,update:true}
+        // Stagger the gestures so simultaneous speakers don't mirror each other.
+        let seed=0;
+        for(const c of String(person.user_id))seed=(31*seed+c.charCodeAt(0))>>>0;
+        return {root,rig,sprite,target:root.position.clone(),arms,legs,torso,heading:Math.PI,update:true,
+            phase:(seed%628)/100,gesture:0,stress:0}
     }
     const signature=p=>[p.name,p.skin,p.style,p.gender,p.color,p.voice,p.face].join('|');
     const lastPose=new Map();
@@ -130,10 +135,12 @@ function remoteStudents(T,scene,invalidate=()=>{}){
         for(const p of list){
             const a=all.get(p.user_id)||create(p);all.set(p.user_id,a);
             a.hand=p.hand;a.dance=p.dance||0;a.update=true;a.key=signature(p);
+            a.canTalk=p.voice&&!p.silenced;
             const previous=lastPose.get(p.user_id);
             if(previous){
                 a.root.position.copy(previous.root.position);a.root.rotation.copy(previous.root.rotation);
-                a.target.copy(previous.target);a.heading=previous.heading;a.seat=previous.seat;lastPose.delete(p.user_id)
+                a.target.copy(previous.target);a.heading=previous.heading;a.seat=previous.seat;
+                a.gesture=previous.gesture;a.stress=previous.stress;lastPose.delete(p.user_id)
             }
             
             if(p.seat===12){a.target.set(-2.91,-.349,-4.705);a.heading=.33}
@@ -154,11 +161,12 @@ function remoteStudents(T,scene,invalidate=()=>{}){
     }
     function tick(dt,t){
         let changed=false;
-        for(const a of all.values()){
+        for(const [id,a] of all){
             const {root,arms,legs,target}=a,sitting=a.seat!=null;
+            const level=a.canTalk&&!a.dance?speechLevel(id,t):0;
             const dist=v.subVectors(target,root.position).length();
             const delta=Math.atan2(Math.sin(a.heading-root.rotation.y),Math.cos(a.heading-root.rotation.y));
-            if(!a.dance&&!a.update&&dist<.001&&Math.abs(delta)<.001)continue;
+            if(!level&&!a.gesture&&!a.dance&&!a.update&&dist<.001&&Math.abs(delta)<.001)continue;
             const factor=1-Math.exp(-(typeof live!=="undefined"&&live&&!sitting?8:14)*dt);
             root.position.lerp(target,factor);root.rotation.y+=delta*factor;
             const mode=sitting?0:a.dance,shuffle=mode===2,cheer=mode===3;
@@ -169,9 +177,17 @@ function remoteStudents(T,scene,invalidate=()=>{}){
             rig.rotation.y=mode?(shuffle ? .4:.23)*wave:0;
             rig.rotation.z=mode ? .092*Math.cos(beat):0;
             const step=!sitting&&dist>.034?.455*Math.sin(t*.012):0;
+            // Ease into a conversational pose, bridge short pauses and let
+            // the arms settle fully so a stationary scene can stop drawing.
+            a.gesture+=((level?1:0)-a.gesture)*(1-Math.exp(-(level?12:7)*dt));
+            if(!level&&a.gesture<.005)a.gesture=0;
+            a.stress+=(level-a.stress)*(1-Math.exp(-9*dt));
+            const phrase=t*.00185+a.phase;
+            const lead=Math.sin(phrase);
             for(let i=0;i<2;i++){
                 const side=i?1:-1,lift=Math.max(0,side*wave);
-                const {hip,knee}=legs[i],{shoulder,elbow}=arms[i];
+                const {hip,knee}=legs[i],{shoulder,elbow,wrist}=arms[i];
+                wrist.rotation.y=0;
                 hip.rotation.z=mode?-.12*wave+side*(shuffle ? .05:.23)*lift:0;
                 shoulder.rotation.y=mode?side*.25*pulse:0;
                 if(mode){
@@ -185,9 +201,23 @@ function remoteStudents(T,scene,invalidate=()=>{}){
                 const swing=i?step:-step;
                 legs[i].hip.rotation.x=sitting?-Math.PI/2:swing;
                 legs[i].knee.rotation.x=sitting?Math.PI/2:0;
-                arms[i].shoulder.rotation.x=a.hand&&!i?-2.89:sitting?-.63:-swing;
-                arms[i].elbow.rotation.x=a.hand&&!i?-.14:sitting?-.94:-.17;
-                arms[i].shoulder.rotation.z=a.hand&&!i?-.38:0
+                const raised=a.hand&&!i;
+                shoulder.rotation.x=raised?-2.89:sitting?-.63:-swing;
+                elbow.rotation.x=raised?-.14:sitting?-.94:-.17;
+                shoulder.rotation.z=raised?-.38:0;
+                if(raised||!a.gesture)continue;
+                // Alternate the leading palm. Keep the other arm relaxed
+                // and lift seated forearms from just above desk height.
+                const focus=a.hand?1:.5+.5*side*lead;
+                const amount=a.gesture*(.28+.72*focus);
+                const accent=Math.sin(phrase*4.3+side*.85)*(.5+.5*a.stress);
+                const open=.5+.5*Math.cos(phrase*2.4+side);
+                const reach=(sitting ? .69 : .39)+.11*accent+.1*a.stress;
+                shoulder.rotation.x+=amount*(-reach-shoulder.rotation.x);
+                shoulder.rotation.z=side*amount*(.13+.17*open);
+                shoulder.rotation.y=-side*amount*(.68-.53*open);
+                elbow.rotation.x+=amount*(-(sitting?1.29:1.59)-.24*accent-.2*a.stress-elbow.rotation.x);
+                wrist.rotation.y=side*amount*(.52+.79*open)
             }
             changed=true;a.update=false
         }
