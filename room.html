@@ -1,10 +1,10 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
 <script src="hosting.js"></script>
 <title>Classroom E-3 · Online SIMAD</title><link rel="stylesheet" href="campus.css">
 <body class="room">
 <header class="overlay">
 <div class="location glass"><a class="mark" href="index.html" aria-label="Online SIMAD home"><img src="simad.png" alt="" width="34" height="34">SIMAD</a><b id="zone">Main campus</b></div>
-<div class="right"><button class="glass" id="people" title="Participants"><span id="status" role="status">Joining…</span></button><button class="glass" id="exit" title="Leave classroom" aria-label="Leave classroom"></button></div>
+<div class="right"><button class="glass" id="people" title="Participants"><span id="status" role="status">Joining…</span></button><button class="glass" id="immersive" hidden aria-label="Enter full screen" title="Enter full screen"></button><button class="glass" id="exit" title="Leave classroom" aria-label="Leave classroom"></button></div>
 </header>
 <div id="world" hidden><section><h1>Classroom E-3</h1><p id="diagnostic" role="status"></p><button id="retry">Try 3D</button><div id="plan"></div></section></div>
 <div id="canvas-container"></div>
@@ -14,6 +14,7 @@
 <div id="aim" hidden></div>
 <button id="stick" aria-label="Drag to walk" hidden></button>
 <div id="micLevel" hidden>Mic <meter id="level" min="0" max="1" value="0"></meter></div>
+<div id="chatFeed" aria-live="polite" aria-relevant="additions"></div>
 <div id="notice" role="status"></div>
 <button id="prompt" class="glass" hidden><kbd>E</kbd><span></span></button>
 <div class="guide glass" hidden id="tips"><span><kbd>WASD</kbd> Move</span><span>Click or drag to look</span><span><kbd>Shift</kbd> Run</span><span><kbd>Esc</kbd> Release</span></div>
@@ -38,8 +39,8 @@
 <dialog id="moves"><button>Close</button><h2>Dance</h2>
 <div class="beats"><button data-move="1">Side step</button><button data-move="2">Shuffle</button><button data-move="3">Hands up</button></div>
 <p>Move or press G to stop.</p></dialog>
-<dialog id="discussion"><button>Close</button><h2>Class chat</h2><div id="messages" role="log"></div>
-<form id="send"><input id="message" aria-label="Message" maxlength="500" required><button>Send</button></form></dialog>
+<dialog id="discussion" aria-labelledby="chatTitle"><button>Close</button><h2 id="chatTitle">Class chat</h2><div id="messages" role="log"></div>
+<form id="send"><input id="message" placeholder="Write a message…" enterkeyhint="send" autocomplete="off" aria-label="Message" maxlength="500" required><button>Send</button></form></dialog>
 <dialog id="list"><button>Close</button><h2>Participants</h2><div id="roster"></div></dialog>
 <dialog id="profileEditor"><button>Close</button><h2>My avatar</h2>
 <div id="accountBar" hidden><span id="accountState"></span> <a id="campusAccount" hidden></a></div>
