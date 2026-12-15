@@ -41,6 +41,33 @@ console.log('PASS independent visitors, movement, chat, zone separation, seat lo
 // agree, even for players arriving at opposite ends of the new campus.
 const {readFileSync}=await import('node:fs');
 const {runInNewContext}=await import('node:vm');
+// Static domains have no /live API. Keep guest tours local and send all
+// participants, including deep links and lecture sessions, to one server.
+const hosting=readFileSync('docs/hosting.js','utf8');
+const shared='https://simad-online.muad-mohamed-4473.chatgpt.site';
+function route(url){
+    const location=new URL(url),window={};
+    let redirect;
+    location.replace=to=>{redirect=to};
+    const links=['room.html?live','room.html?guest','login.html','dashboard.html'].map(href=>({href,getAttribute:()=>href}));
+    const document={addEventListener:(event,fn)=>fn(),querySelectorAll:()=>links};
+    runInNewContext(hosting,{location,window,document,URLSearchParams});
+    return {redirect,links,origin:window.simadLiveOrigin}
+}
+for(const base of ['https://simad.sominvo.com','https://simadonline-cymw.vercel.app','https://moadjini.github.io/simadonline']){
+    for(const page of ['room.html?live','room.html?live&meet=gate#cpu','room.html?session=demo','login.html','dashboard.html']){
+        assert.equal(route(base+'/'+page).redirect,shared+'/'+page);
+    }
+    assert.equal(route(base+'/room.html?guest').redirect,undefined);
+    const home=route(base+'/');
+    assert.equal(home.origin,shared);
+    assert.equal(home.links[0].href,shared+'/room.html?live');
+    assert.equal(home.links[1].href,'room.html?guest');
+}
+for(const base of [shared,'http://localhost:5173','https://other.sominvo.com']){
+    assert.equal(route(base+'/room.html?live').redirect,undefined);
+}
+console.log('PASS custom domain, Vercel and GitHub static routing, guest tours and shared server loop prevention');
 const campus=runInNewContext(readFileSync('docs/courtyard.js','utf8')+
     '\n;({campusViews,buildCampusGrid,outsideBlocked,campusGuide,schoolDoor,palms,tables,cars,gridStride,footprints,hedges,bollards})',
     {location:{search:''},URLSearchParams});

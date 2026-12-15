@@ -32,7 +32,7 @@ GitHub Pages serves the root of `gh-pages`. To publish a frontend update, copy t
 
 Import `main` with the repository root as the project directory. `vercel.json` checks the static entry points and serves `docs/`. The normal `npm run build` packages the separate multiplayer worker for local testing and server deployments.
 
-On `*.vercel.app` the private tour stays on Vercel. Multiplayer, sign-in and lectures open on the shared SIMAD server. If you attach a custom domain, add its exact hostname to the static host check in `docs/hosting.js`.
+On `simad.sominvo.com` and `*.vercel.app` the private tour stays on Vercel. Multiplayer, sign-in and lectures open on the shared SIMAD server. Register any additional custom domain in `docs/hosting.js` and the routing checks in `scripts/check.mjs`.
 
 ## Full server deployment
 

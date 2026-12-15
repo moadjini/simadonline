@@ -70,7 +70,9 @@ body.room{background:#142b39;overflow:hidden;overscroll-behavior:none;--safe:max
 #aim{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:6px;height:6px;border-radius:50%;background:white;box-shadow:0 0 1px 1px #05222b88;pointer-events:none}
 .room #prompt,.room #notice,#loader{position:fixed;left:50%;bottom:calc(84px + var(--safe));transform:translateX(-50%);z-index:2;white-space:nowrap;padding:9px 16px;gap:10px;font-size:14px}
 .room #notice{color:#163247;bottom:calc(144px + var(--safe));white-space:normal}
-#loader{bottom:50%;color:white}
+#loader{bottom:50%;color:white;background:#142b39;border-radius:12px;transform:translate(-50%,50%)}
+#loader button{margin:4px 6px;color:white;background:var(--teal);border-color:transparent}
+#loader button:hover{background:#00534e}
 .room #tips{position:fixed;bottom:var(--safe);left:22px;padding:9px 13px;gap:13px;font-size:12px;border-radius:11px;background:#0c2332bf;pointer-events:none}
 .guide span{display:flex;align-items:center;gap:5px}
 kbd{font:600 12px 'Segoe UI',sans-serif;background:#fff2;border:1px solid #fff4;border-bottom-width:2px;border-radius:5px;padding:2px 5px}

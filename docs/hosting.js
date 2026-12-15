@@ -1,7 +1,9 @@
 // GitHub Pages and Vercel serve the 3D home and private campus. Keep live sessions
 // on the same origin as the authenticated worker and its shared database.
 (() => {
-    if (!['.github.io', '.vercel.app'].some(suffix => location.hostname.endsWith(suffix))) return;
+    const host = location.hostname;
+    const staticHost = host === 'simad.sominvo.com' || host.endsWith('.github.io') || host.endsWith('.vercel.app');
+    if (!staticHost) return;
     const origin = 'https://simad-online.muad-mohamed-4473.chatgpt.site';
     window.simadLiveOrigin = origin;
     const page = location.pathname.split('/').pop();
