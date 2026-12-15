@@ -41,8 +41,7 @@ console.log('PASS independent visitors, movement, chat, zone separation, seat lo
 // agree, even for players arriving at opposite ends of the new campus.
 const {readFileSync}=await import('node:fs');
 const {runInNewContext}=await import('node:vm');
-// Static domains have no /live API. Keep guest tours local and send all
-// participants, including deep links and lecture sessions, to one server.
+// Direct links and homepage links on Vercel must keep the domain in the address bar.
 const hosting=readFileSync('docs/hosting.js','utf8');
 const shared='https://simad-online.muad-mohamed-4473.chatgpt.site';
 function route(url){
@@ -52,22 +51,62 @@ function route(url){
     const links=['room.html?live','room.html?guest','login.html','dashboard.html'].map(href=>({href,getAttribute:()=>href}));
     const document={addEventListener:(event,fn)=>fn(),querySelectorAll:()=>links};
     runInNewContext(hosting,{location,window,document,URLSearchParams});
-    return {redirect,links,origin:window.simadLiveOrigin}
+    return {redirect,links,origin:window.simadLiveOrigin,auth:window.simadAuthOrigin}
 }
-for(const base of ['https://simad.sominvo.com','https://simadonline-cymw.vercel.app','https://moadjini.github.io/simadonline']){
+const custom='https://simad.sominvo.com';
+const githubPages='https://moadjini.github.io/simadonline';
+for(const base of [custom,'https://simadonline-cymw.vercel.app',shared,'http://localhost:5173']){
     for(const page of ['room.html?live','room.html?live&meet=gate#cpu','room.html?session=demo','login.html','dashboard.html']){
-        assert.equal(route(base+'/'+page).redirect,shared+'/'+page);
+        assert.equal(route(base+'/'+page).redirect,undefined);
+        assert.equal(route(githubPages+'/'+page).redirect,custom+'/'+page);
     }
-    assert.equal(route(base+'/room.html?guest').redirect,undefined);
     const home=route(base+'/');
-    assert.equal(home.origin,shared);
-    assert.equal(home.links[0].href,shared+'/room.html?live');
+    assert.equal(home.origin,undefined);
+    assert.equal(home.links[0].href,'room.html?live');
     assert.equal(home.links[1].href,'room.html?guest');
 }
-for(const base of [shared,'http://localhost:5173','https://other.sominvo.com']){
-    assert.equal(route(base+'/room.html?live').redirect,undefined);
-}
-console.log('PASS custom domain, Vercel and GitHub static routing, guest tours and shared server loop prevention');
+assert.equal(route(custom+'/').auth,shared);
+assert.equal(route(githubPages+'/room.html?guest').redirect,undefined);
+assert.equal(route(githubPages+'/').links[0].href,custom+'/room.html?live');
+const config=JSON.parse(readFileSync('vercel.json','utf8'));
+assert(config.rewrites.some(r=>r.source==='/live'&&r.destination==='/api/live'));
+const proxy=(await import('../api/live.js')).default;
+const realFetch=globalThis.fetch;
+try{
+    const visit=crypto.randomUUID(),slide=crypto.randomUUID()+'.jpg';
+    const headers={'X-Visit':visit,'Cookie':'ignore=me','Authorization':'Bearer test',
+        'oai-authenticated-user-id':'ignore-me','sec-fetch-site':'same-origin','Content-Type':'application/json'};
+    let calls=0;
+    globalThis.fetch=async(url,options)=>{
+        calls++;
+        assert.equal(url.origin,shared);
+        assert.equal(url.pathname,'/live');
+        assert.equal(options.redirect,'error');
+        const req=new Request(url,options);
+        assert.deepEqual([...req.headers.keys()].sort(),['content-type','x-visit']);
+        assert.equal(req.headers.get('X-Visit'),visit);
+        if(url.search){
+            assert.equal(url.search,'?page='+slide);
+            assert.equal(req.headers.get('content-type'),'image/jpeg');
+            return new Response(await req.arrayBuffer(),{headers:{'Content-Type':'image/jpeg'}});
+        }
+        return worker.fetch(req,{DB});
+    };
+    const send=(body,query='',extra={})=>proxy.fetch(new Request(custom+'/live'+query,{method:'POST',headers:{...headers,...extra},body}));
+    assert.equal((await send('{}','',{'sec-fetch-site':'cross-site'})).status,403);
+    assert.equal((await send('{}','',{'X-Visit':''})).status,401);
+    assert.equal(calls,0);
+    assert.equal((await (await send('{"op":"profile"}')).json()).signedIn,false);
+    const joined=await send(JSON.stringify({op:'join',arg:{name:'Campus routing test'}}));
+    assert.equal(joined.status,200);
+    assert.equal(joined.headers.get('cache-control'),'no-store');
+    assert((await joined.json()).players.some(p=>p.name==='Campus routing test'));
+    const jpeg=Uint8Array.from([255,216,0,2,255,217]);
+    const image=await send(jpeg,'?page='+slide,{'Content-Type':'image/jpeg'});
+    assert.deepEqual(new Uint8Array(await image.arrayBuffer()),jpeg);
+    assert.equal((await send('{"op":"leave"}')).status,200);
+}finally{globalThis.fetch=realFetch}
+console.log('PASS custom domain, Vercel live relay, shared presence, identity isolation and slide transfer');
 const campus=runInNewContext(readFileSync('docs/courtyard.js','utf8')+
     '\n;({campusViews,buildCampusGrid,outsideBlocked,campusGuide,schoolDoor,palms,tables,cars,gridStride,footprints,hedges,bollards})',
     {location:{search:''},URLSearchParams});

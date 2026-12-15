@@ -1,10 +1,11 @@
-// GitHub Pages and Vercel serve the 3D home and private campus. Keep live sessions
-// on the same origin as the authenticated worker and its shared database.
+// Vercel handles /live locally. Only GitHub Pages needs page-level redirects.
 (() => {
     const host = location.hostname;
-    const staticHost = host === 'simad.sominvo.com' || host.endsWith('.github.io') || host.endsWith('.vercel.app');
-    if (!staticHost) return;
-    const origin = 'https://simad-online.muad-mohamed-4473.chatgpt.site';
+    const pages = host.endsWith('.github.io');
+    if (!pages && host !== 'simad.sominvo.com' && !host.endsWith('.vercel.app')) return;
+    window.simadAuthOrigin = 'https://simad-online.muad-mohamed-4473.chatgpt.site';
+    if (!pages) return;
+    const origin = 'https://simad.sominvo.com';
     window.simadLiveOrigin = origin;
     const page = location.pathname.split('/').pop();
     const params = new URLSearchParams(location.search);

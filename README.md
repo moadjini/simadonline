@@ -32,7 +32,9 @@ GitHub Pages serves the root of `gh-pages`. To publish a frontend update, copy t
 
 Import `main` with the repository root as the project directory. `vercel.json` checks the static entry points and serves `docs/`. The normal `npm run build` packages the separate multiplayer worker for local testing and server deployments.
 
-On `simad.sominvo.com` and `*.vercel.app` the private tour stays on Vercel. Multiplayer, sign-in and lectures open on the shared SIMAD server. Register any additional custom domain in `docs/hosting.js` and the routing checks in `scripts/check.mjs`.
+On `simad.sominvo.com` and `*.vercel.app`, the campus, student login, dashboard and lecture pages stay on the current domain. Vercel routes `POST /live` to `api/live.js`, which relays public multiplayer messages and screen images to the shared worker. The relay forwards only the visit ID, content type, message body and optional slide filename.
+
+Supabase student sessions and local avatar preferences belong to the domain where they were saved. Optional ChatGPT sign-in opens a separate tab on the original site. Its authenticated profile is available only in that tab's origin. Register additional domains in `docs/hosting.js` and the routing checks in `scripts/check.mjs`.
 
 ## Full server deployment
 
