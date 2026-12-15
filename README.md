@@ -28,6 +28,12 @@ Open [localhost:5173](http://localhost:5173/). Open a second tab to test multipl
 
 GitHub Pages serves the root of `gh-pages`. To publish a frontend update, copy the contents of `main`’s `docs/` directory to the root of `gh-pages` and retain `.nojekyll`. Changes to `main` alone do not update the live site. The homepage renders the 3D campus, and the private tour runs directly on GitHub Pages. Multiplayer, ChatGPT sign-in and assigned lectures open on the live SIMAD site so players share one server. The destination is set in `docs/hosting.js` for github.io hosts.
 
+## Vercel
+
+Import `main` with the repository root as the project directory. `vercel.json` checks the static entry points and serves `docs/`. The normal `npm run build` packages the separate multiplayer worker for local testing and server deployments.
+
+On `*.vercel.app` the private tour stays on Vercel. Multiplayer, sign-in and lectures open on the shared SIMAD server. If you attach a custom domain, add its exact hostname to the static host check in `docs/hosting.js`.
+
 ## Full server deployment
 
 The public campus needs the server in `worker/index.js` and a D1 database bound as `DB`. Apply `drizzle/` migrations in order. The build packages the application into `dist/server/index.js`. GitHub Pages alone cannot run the multiplayer server.
