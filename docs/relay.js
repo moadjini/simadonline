@@ -183,6 +183,44 @@ function playPacket(id,payload){
         }
     })
 }
+// Estimate jitter from the first arrival in each burst. A slow HTTP poll
+// can carry several frames together. Use a single rate for the whole burst.
+function planVoiceFrame(l,now,duration,fast){
+    const lead=(l.next||0)-now,spacing=now-(l.arrived??now);
+    const fresh=!l.next||lead<-.24;
+    const polling=live&&!fast;
+    if(fresh||l.polling!==polling){
+        l.jitter=0;l.headroom=0;l.burst=0;l.rate=1;l.polling=polling
+    }
+    if(!l.burst||spacing>.022){
+        if(l.burst&&spacing<.85){
+            const deviation=Math.min(.16,Math.abs(spacing-l.burst));
+            l.jitter+=.22*(deviation-l.jitter);
+            // Keep a reserve for recurring stalls. Release it slowly once
+            // arrivals settle, even when the next few frames are punctual.
+            const late=Math.min(.18,spacing-l.burst);
+            l.headroom=Math.max(l.headroom-spacing*.004,late>.045?late+.034:0)
+        }
+        l.burst=0;
+        const base=polling ? .095 : duration>.09 ? .09 : .068;
+        const target=Math.min(polling ? .28 : .2,Math.max(base+1.3*l.jitter,l.headroom));
+        // Drain excess delay gradually, without making each packet change pitch.
+        const adjust=Math.max(-.025,Math.min(.025,(lead-target)*.36));
+        if(!fresh)l.rate+=.35*(1+adjust-l.rate);
+        if(fresh)l.next=now+target
+    }
+    l.arrived=now;l.burst+=duration;
+    if(!fresh&&lead>(polling ? .94 : .34))return null;
+    // A slightly late packet needs a few milliseconds to schedule, not a
+    // whole new startup buffer. Only prime the queue again after a pause.
+    const restart=fresh||lead<.004;
+    if(!fresh&&restart){
+        l.next=now+.006;l.rate=.975
+    }
+    const start=l.next;
+    l.next+=duration/l.rate;
+    return {start,rate:l.rate,restart}
+}
 async function decodeVoice(id,part){
     if(!speakers||gainFor(id)<=0)return;
     const l=peers.get('in'+id);
@@ -207,7 +245,7 @@ async function decodeVoice(id,part){
         return
     }
     if(part.fast&&!l.fastFrames){
-        l.next=0;l.spacing=0;l.bufferTime=.09;l.arrived=ctx.currentTime;
+        l.next=0;
         l.output?.disconnect();l.backupProbe?.disconnect();l.output=null
     }
     if(part.fast)l.fastFrames=(l.fastFrames||0)+1;
@@ -220,26 +258,12 @@ async function decodeVoice(id,part){
         l.output=ctx.createGain();
         l.output.gain.value=gainFor(id)*Number($('volume').value)/100;
         l.backupProbe=ctx.createAnalyser();l.backupProbe.fftSize=4096;
-        l.output.connect(l.backupProbe).connect(ctx.destination)
+        l.output.connect(l.backupProbe).connect(voiceDestination(ctx))
     }
-    // Start with modest headroom, expand after jitter, and drain bursts
-    // without letting older packets overlap new speech.
-    const now=ctx.currentTime,lead=(l.next||0)-now;
-    // Measure burst spacing, then let playback absorb a delayed poll without
-    // accumulating an unbounded queue or replaying seconds of stale speech.
-    const spacing=now-(l.arrived??now);l.arrived=now;
-    if(spacing>.025&&spacing<.85)l.spacing=l.spacing?l.spacing*.7+spacing*.3:spacing;
-    const base=live&&!part.fast?Math.min(.46,Math.max(.12,(l.spacing||0)*.85)):.085;
-    l.bufferTime??=base;
-    if(!l.next||lead<.006){
-        const gap=l.next&&lead>-.32;
-        l.bufferTime=gap?Math.min(.48,Math.max(base,l.bufferTime+.045)):base;
-        l.next=now+l.bufferTime;
-        for(let i=0;i<30;i++)dst[i]*=i/30
-    }else if(lead>(part.fast ? .34 : .94))return;
-    else if(lead>.12)l.bufferTime=Math.max(base,l.bufferTime-.001);
-    const speed=lead>l.bufferTime+.11?1.035:lead>0&&lead<.045 ? .985 : 1;
-    const player=ctx.createBufferSource();player.buffer=buf;player.playbackRate.value=speed;
-    player.connect(l.output);player.start(l.next);
-    l.next+=buf.duration/speed;l.frames=(l.frames||0)+1
+    const plan=planVoiceFrame(l,ctx.currentTime,buf.duration,part.fast);
+    if(!plan)return;
+    if(plan.restart)for(let i=0;i<30;i++)dst[i]*=i/30;
+    const player=ctx.createBufferSource();player.buffer=buf;player.playbackRate.value=plan.rate;
+    player.connect(l.output);player.start(plan.start);
+    l.frames=(l.frames||0)+1
 }

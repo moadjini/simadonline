@@ -53,6 +53,29 @@ run.onclick=async()=>{
   const start=performance.now();
   try{
     await Promise.all([a.unlock(),b.unlock()]);
+    if(params.has('levels')){
+      const track=params.has('track');
+      if(track)await b.testTrack();else a.mic();
+      await until(()=>b.mixed()>.01,16000);
+      await until(()=>track||!params.has('blocked')?b.direct():params.has('socket')?b.fast():b.relayed(),15000);
+      log(track?'Local media track':b.direct()?'Direct audio':b.fast()?'Socket audio':'Backup audio');
+      for(const input of [.035,.15]){
+        (track?b:a).setTone(input);await wait(1100);
+        const ratios=[];
+        for(let i=0;i<40;i++){
+          await wait(45);
+          const before=b.level(),after=b.mixed();
+          if(before>.005&&after>.005)ratios.push(after/before)
+        }
+        const ratio=ratios.sort((x,y)=>x-y)[Math.floor(ratios.length/2)];
+        log('Input '+input+' · '+ratios.length+'/40 audible · gain '+ratio?.toFixed(2));
+        if(ratios.length<36||ratio<1.88||ratio>2.12)throw Error('Unexpected mix level')
+      }
+      b.speaker();await wait(450);
+      if(b.mixed()>.001)throw Error('Muted output still audible');
+      b.speaker();await until(()=>b.mixed()>.01);
+      log('PASS playback gain and mute');return
+    }
     if(crowd){
       const group=clients(),links=crowd*(crowd-1);
       group.forEach(c=>c.mic());log(crowd+' simultaneous mics, '+links+' directional streams');

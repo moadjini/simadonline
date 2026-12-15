@@ -55,8 +55,13 @@ function verifyPlayback(){
             // Re-check the backup path when the speaker has input but
             // acknowledgements from a previously working receiver stop.
             if(l.verify&&directReady(l)&&now-(l.played??l.created)>8500&&now-lastInput<400&&gainFor(l.id)>0){
-                l.directHeard=false;relayIfNeeded(l)
-            }
+                // After a long pause allow time for a fresh receipt before
+                // switching away from a healthy direct stream mid-sentence.
+                l.awaitingSince??=now;
+                if(now-l.awaitingSince>=900){
+                    l.awaitingSince=null;l.directHeard=false;relayIfNeeded(l)
+                }
+            }else l.awaitingSince=null
             continue
         }
         if(!speakers||gainFor(l.id)<=0)continue;
@@ -128,6 +133,24 @@ function mixVoice(){
     }
 }
 let speakers=true,contextAudio,monitor,meterTimer,lastInput=0,voiceTopic=null;
+// One playback bus for the whole room. Apply +6 dB to quiet voices and
+// smoothly round off loud peaks after summing everyone, without lookahead.
+let voiceBus;
+function voiceDestination(ctx){
+    if(voiceBus?.input.context===ctx)return voiceBus.input;
+    const input=ctx.createGain(),output=ctx.createWaveShaper();
+    // Leave room for overlapping speakers before the shaper's [-1,1] input.
+    input.gain.value=.25;
+    const curve=new Float32Array(8193);
+    for(let i=0;i<curve.length;i++){
+        const x=(i-4096)/512,peak=Math.abs(x);
+        curve[i]=peak<=.45?x:Math.sign(x)*(.45+.49*Math.tanh((peak-.45)/.49))
+    }
+    output.curve=curve;
+    input.connect(output).connect(ctx.destination);
+    voiceBus={input,output};
+    return input
+}
 function audioContext(){
     if(!contextAudio||contextAudio.state==='closed'){
         const Audio=window.AudioContext||window.webkitAudioContext;
@@ -179,7 +202,7 @@ function attachVoice(l,track){
         l.source=ctx.createMediaStreamSource(audio.srcObject);
         l.direct=ctx.createGain();l.direct.gain.value=0;
         l.probe=ctx.createAnalyser();l.probe.fftSize=4096;
-        l.source.connect(l.probe).connect(l.direct).connect(ctx.destination)
+        l.source.connect(l.probe).connect(l.direct).connect(voiceDestination(ctx))
     }catch{l.direct=null}
     applyVolume()
 }

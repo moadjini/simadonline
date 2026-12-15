@@ -278,3 +278,42 @@ console.log('PASS three shared dances and return to idle');
     assert(elbows.every(e=>e.rotation.x===-.17));
     console.log('PASS direct and backup speech gestures, seated hand raise, dancing, silence and mute')
 }
+
+// The shared voice mix boosts quiet audio, keeps silence silent and rounds
+// off the sum of multiple loud talkers without exceeding full scale.
+{
+    const ctx={
+        createGain:()=>({context:ctx,gain:{},connect:node=>node}),
+        createWaveShaper:()=>({connect(){}})
+    };
+    const mixer=runInNewContext(sound+'\n;({voiceDestination,curve:()=>voiceBus.output.curve})');
+    const input=mixer.voiceDestination(ctx);
+    assert.equal(mixer.voiceDestination(ctx),input);
+    const curve=mixer.curve(),half=(curve.length-1)/2;
+    assert.equal(curve[half],0);
+    assert.equal(curve[half+half*input.gain.value*.125],.25);
+    for(let i=1;i<curve.length;i++){
+        assert(curve[i]>=curve[i-1]&&Math.abs(curve[i])<.95)
+    }
+    const plan=runInNewContext(readFileSync('docs/relay.js','utf8')+'\nplanVoiceFrame',{live:true});
+    for(const [duration,spike] of [[.06,.11],[.12,.14]]){
+        const link={};
+        let gap=0,arrival=0,delay=0;
+        for(let i=0;i<500;i++){
+            arrival=Math.max(arrival,1+i*duration+(i%43===12?spike:.013*Math.sin(i*.57)));
+            const end=link.next,p=plan(link,arrival,duration,true);
+            assert(p&&p.start>=arrival&&p.rate>=.975&&p.rate<=1.025);
+            if(end){assert(p.start>=end);gap+=p.start-end}
+            delay+=p.start-arrival
+        }
+        assert(gap<.08&&delay/500<.17);
+        const next=plan(link,arrival+2,duration,true);
+        assert(next.restart&&next.start<arrival+2.1)
+    }
+    const link={};
+    for(let i=0;i<30;i++){
+        const burst=Array.from({length:4},()=>plan(link,1+i*.24,.06,false));
+        assert(burst.every(p=>p&&p.rate===burst[0].rate))
+    }
+    console.log('PASS voice gain, peak protection, repeated jitter, pause and batched playback')
+}
