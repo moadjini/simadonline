@@ -1,53 +1,71 @@
-// One coordinate system for the courtyard, palm walk and rear car park.
-// Fixed meeting points let a group share the same starting area by URL.
+// Walkthrough route: gate court, passage, palm garden, monument, teaching quadrangle.
+// Coordinates are in metres, with the E-3 foyer and network poses in the same frame.
 const campusViews={
-    plaza:{x:6.4,z:32.2,yaw:0,pitch:.091},
-    gardens:{x:6.4,z:10.2,yaw:.34,pitch:.122},
-    arcade:{x:5.4,z:27.6,yaw:-1.19,pitch:.13},
-    gate:{x:-12,z:48.8,yaw:-.39,pitch:.07},
-    accountancy:{x:-5.5,z:51.95,yaw:-1.79,pitch:.09},
+    plaza:{x:6.4,z:32.2,yaw:.453,pitch:.089},
+    gardens:{x:2.6,z:10.1,yaw:.49,pitch:.19},
+    arcade:{x:5.4,z:27.6,yaw:-1.22,pitch:.16},
+    gate:{x:10.84,z:67.4,yaw:1.18,pitch:.085},
+    gateway:{x:13.68,z:60.27,yaw:2.824,pitch:.218},
+    parking:{x:-13.1,z:59.7,yaw:-Math.PI/2,pitch:.105},
+    palms:{x:-8.4,z:40.5,yaw:-.18,pitch:.06},
+    accountancy:{x:17.2,z:-6.3,yaw:-Math.PI/2,pitch:.14},
     entrance:{x:6.4,z:-15.9,yaw:0,pitch:.018}
 };
 const meetAt=new URLSearchParams(location.search).get('meet');
 const campusStart=Object.hasOwn(campusViews,meetAt)?campusViews[meetAt]:campusViews.plaza;
 const schoolDoor={x:6.4,z:-17.9};
-const trees=[[-10.6,-6.5,1.05],[10.1,-9.57,.92],[-12,8.3,1.18],[2.76,11.92,1.11],[10.2,11.38,.98],[-10,21.5,1.22],[-14,47.7,1.18],[13,49.3,.97]];
-const palms=[[-6.2,14.1,6.2],[8.8,15.6,6.1],[9.1,23,6.3],[9.2,30.5,6.6],[10.1,36.7,5.9],[-6.7,26.4,6.3],[-6.7,32.5,6.8],[-6.7,38.2,6.1],[2.7,30,6.1],[2.7,36.9,5.8],[-14,30.5,6.2],[-14,36.8,6.4]];
-const shelters=[[13.3,16,5,4.2],[13.3,30.7,5,6.8]];
-const tables=[[13.3,16],[13.3,29.35],[13.3,32.2],[-1.8,33.9],[-10.8,29.9],[12,24.5]];
-const cars=[[-5,55.5,0x31415a],[-1.9,55.5,0x98a5aa],[1.2,55.5,0x212e40],[4.3,55.5,0x748490],[7.4,55.5,0x212329],[10.5,55.5,0x506176]];
-const hedges=[[-1,49.2,.82,4.2],[8.8,49.2,.82,4.2]];
-const globes=[[-1,46.95],[8.8,46.95],[-1,51.5],[8.8,51.5]];
+const trees=[[5.02,6.48,1.24],[-7.14,51.6,1.14]];
+const palms=[[-10.8,27.4,5.85],[-10.8,32.3,6.1],[-10.8,37.25,6.35],[-6.1,27.4,6.38],[-6.1,32.3,5.87],[-6.1,37.25,6.5],
+    [-.5,28.1,6.4],[-.5,37.1,6.1],[2.04,27.33,6.21],[3.7,37.1,6.4],[9.25,24.3,6.2],[9.25,30.5,5.9],[9.25,36.65,6.17],[9.9,9.6,6.35],[-11.8,21.85,6.1]];
+const shelters=[[13.2,13.7,4.6,4.3],[12.6,29.6,5.1,7.5]];
+const tables=[[-3.1,30.65],[1.72,30.65],[-3.1,35],[1.72,35],[-13.95,32.3],[13.2,13.7],[12.1,21.8],[10.15,6.15]];
+// A fourth entry denotes a car pointing along the parking lane towards -X.
+const cars=[];
+const finishes=[0x192333,0xbdc1c4,0x24272b,0x4e5c70];
+for(let row=0;row<3;row++)for(let col=0;col<3;col++)
+    cars.push([-2.4+6.2*col,56.6+3.1*row,finishes[(row+col*3)%4],true]);
+for(let i=0;i<3;i++)cars.push([26.1,-10.1+i*3.6,finishes[i],true]);
+const hedges=[[-2.8,54.1,3.8,.62],[2.5,54.1,4,.62],[8.1,54.1,4.45,.62],[14.1,54.1,4.35,.62]];
+const bollards=Array.from({length:6},(_,i)=>[21.45,-10.54+1.72*i]);
+// Wall footprints, including the two low gate wings and the Accountancy lane.
+const footprints=[
+    [12.6,0,36,10],[15.78,10,20,37],[-5,40,15,48],[-5,48,18,52],
+    [-17,38,-12,51.6],[-17,66,6.7,70],[-17,16,-13.2,20.1],
+    [15,51,21,54.5],[17.8,54.5,21,65.5],[15.43,57,18,62.91],[15,65.25,21,70],
+    [-17,22.7,-16,29.3],[6.69,68.15,15.26,70]
+];
 function outsideBlocked(x,z){
-    if(x< -16.51||x>18.66||z>61.45||z< -17.43)return true;
+    if(x< -16.51||z>69.45||z< -17.43)return true;
+    if(x>(z<0?35.57:z<37?15.44:18.66))return true;
     if(z< -12.52&&Math.abs(x-6.4)>1.29)return true;
-    if(x>8.89&&x<14.56&&z> -7.96&&z<8.36)return true;
+    for(const [l,t,r,b] of footprints)if(x>l-.32&&x<r+.32&&z>t-.32&&z<b+.32)return true;
     if(Math.hypot(x,z-20)<4.56||x< -15.96&&Math.abs(z-14.4)<1.42)return true;
-    if(Math.hypot(x-8.56,z+7.11)<.47)return true;
-    if(x>15.44&&z>9.64&&z<37.36)return true;
-    if(z>39.68&&z<48.32&&x> -5.32&&x<15.32)return true;
-    if((x>14.61&&z>50.68)||(x< -15.4&&z>40&&z<47))return true;
-    if(Math.abs(x+11.8)<2.7&&Math.abs(z-58.8)<1.14)return true;
-    if(cars.some(([a,b])=>Math.abs(x-a)<1.25&&Math.abs(z-b)<2.47))return true;
+    if(cars.some(([a,b,,across])=>Math.abs(x-a)<(across?2.58:1.29)&&Math.abs(z-b)<(across?1.29:2.58)))return true;
+    if(bollards.some(([a,b])=>Math.abs(x-a)<.63&&Math.abs(z-b)<.63))return true;
+    if(x>10.99&&x<14.8&&z>26.33&&z<32.78)return true;
+    if(x>9.97&&x<15.63&&Math.abs(Math.abs(z-29.6)-3.87)<.32)return true;
+    if(Math.abs(x-10.27)<.32&&Math.abs(Math.abs(z-29.6)-2.62)<1.53)return true;
+    for(let i=0;i<7;i++)if(Math.hypot(x+4.9-3.79*i,z-53.79)<.34)return true;
     if(shelters.some(([a,b,w,d])=>Math.abs(Math.abs(x-a)-w/2)<.29&&Math.abs(Math.abs(z-b)-d/2)<.29))return true;
     if(tables.some(([a,b])=>Math.hypot(x-a,z-b)<1.39))return true;
     if(hedges.some(([a,b,w,d])=>Math.abs(x-a)<w/2+.21&&Math.abs(z-b)<d/2+.21))return true;
-    if(globes.some(([a,b])=>Math.hypot(x-a,z-b)<.32))return true;
     if(palms.some(([a,b])=>Math.hypot(x-a,z-b)<.54))return true;
     return trees.some(([a,b,s])=>Math.hypot(x-a,z-b)<.31*s+.26)
 }
 function campusHeight(x,z){
-    if(x>7.77&&x<9.22&&z> -7.59&&z<8.01)return .17;
+    if(Math.hypot(x,z-20)<6.07)return .105;
     if(z> -11.55||Math.abs(x-6.4)>1.62)return 0;
     return .30*Math.min(1,(-11.55-z)/1.18)
 }
+const gridStride=256;
+
 // Cache a walkable grid from the doorway, then aim at the farthest visible
 // bend in the route. This keeps the compass useful behind the hedges too.
 let campusGrid,lastGuide;
 function buildCampusGrid(){
     const grid=new Map(),queue=[];
     function visit(i,j,next){
-        const key=i+128*j;
+        const key=i+gridStride*j;
         if(grid.has(key))return;
         const x=i*.4,z=j*.4;
         if(outsideBlocked(x,z)){grid.set(key,null);return}
@@ -77,9 +95,9 @@ function calculateGuide(x,z){
     const direct=[Math.hypot(x-schoolDoor.x,z-schoolDoor.z),Math.atan2(x-schoolDoor.x,z-schoolDoor.z)];
     if(visible(schoolDoor.x,-17.2))return direct;
     campusGrid??=buildCampusGrid();
-    const key=Math.round(x/.4)+128*Math.round(z/.4);
+    const key=Math.round(x/.4)+gridStride*Math.round(z/.4);
     let node=campusGrid.get(key);
-    if(!node)for(const k of [1,-1,-128,128,127,-127,129,-129]){
+    if(!node)for(const k of [1,-1,-gridStride,gridStride,gridStride-1,1-gridStride,gridStride+1,-1-gridStride]){
         node=campusGrid.get(key+k);if(node)break
     }
     if(!node)return direct;
@@ -92,8 +110,10 @@ function buildCourtyard(T,root,cpu){
     const rand=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296),pi=Math.PI;
     const cube=new T.BoxGeometry(),plane=new T.PlaneGeometry(),cylinder=new T.CylinderGeometry(.5,.5,1,16);
     const batch=new Map(),dummy=new T.Object3D();
+    let frame=null;
     function add(geo,m,x,y,z,w,h,d,rx=0,ry=0,rz=0){
         dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.rotation.set(rx,ry,rz);dummy.updateMatrix();
+        if(frame)dummy.matrix.premultiply(frame);
         const key=geo.id+'/'+m.id;
         if(!batch.has(key))batch.set(key,{geo,m,items:[]});
         batch.get(key).items.push(dummy.matrix.clone())
@@ -130,7 +150,7 @@ function buildCourtyard(T,root,cpu){
         g.putImageData(bytes,0,0)
     }));
     sky.side=T.DoubleSide;
-    add(new T.SphereGeometry(67,48,14,0,2*pi,0,pi*.55),sky,0,0,22,1,1,1);
+    add(new T.SphereGeometry(69,48,14,0,2*pi,0,pi*.55),sky,0,0,22,1,1,1);
     const ivory=paint(0xf9f4eb),white=paint(0xfffefd),black=paint(0x23252a),grey=paint(0xbfb8ae);
     const brown=paint(0x854335),wood=paint(0x695344),stone=paint(0xa99c90),iron=paint(0x55636b);
     const sign=(words,bg='#25232c',width=1536)=>flat(0xffffff,tex(width,160,(g,w,h)=>{
@@ -159,9 +179,10 @@ function buildCourtyard(T,root,cpu){
     }
     function tile(t,u,v){
         t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(u,v);
+        if(u>1)t.userData.paving=true;
         return paint(cpu?0xffffff:0xececf4,t)
     }
-    // Interlocking grey stars and faded terracotta discs on the long approach.
+    // Alternating interlocking terracotta and pale stone paving.
     function pave(type){
         return tex(768,768,(g,w,h)=>{
             g.fillStyle='#847570';g.fillRect(0,0,w,h);
@@ -170,7 +191,7 @@ function buildCourtyard(T,root,cpu){
                 let x=i*l,y=j*l;
                 g.save();g.translate(x,y);
                 const grey=type===0||(i+j)%2===0;
-                const color=grey?'hsl(26,9%,'+(66+rand()*11)+'%)':'hsl(7,35%,'+(61+rand()*12)+'%)';
+                const color=grey?'hsl(26,9%,'+(78+rand()*9)+'%)':'hsl(7,35%,'+(61+rand()*12)+'%)';
                 g.fillStyle=color;g.strokeStyle='#fff7e88c';g.lineWidth=1.7;
                 if(type===2){
                     g.fillRect(1,1,62,62);g.strokeRect(3,3,58,58)
@@ -188,7 +209,7 @@ function buildCourtyard(T,root,cpu){
                     for(let k=0;k<4;k++){
                         g.lineTo(-17,-31);g.bezierCurveTo(-14,-48,14,-48,17,-31);g.lineTo(31,-31);g.rotate(pi/2)
                     }
-                    g.closePath();g.fillStyle='hsl(9,30%,'+(62+rand()*9)+'%)';g.fill();
+                    g.closePath();g.fillStyle='hsl(6,34%,'+(56+rand()*9)+'%)';g.fill();
                     g.strokeStyle='#967975';g.lineWidth=2.2;g.stroke();
                     g.strokeStyle='#ffddc9';g.lineWidth=1.2;
                     g.beginPath();g.arc(0,0,4,0,pi*2);g.stroke();g.restore()
@@ -207,9 +228,7 @@ function buildCourtyard(T,root,cpu){
             grain(g,w,h,23)
         })
     }
-    ground(tile(pave(1),12,24),0,22,44,88,-.006);
-    ground(tile(pave(0),1,10),6.4,.55,2.35,25.55,.003);
-    ground(tile(pave(2),2,9),16.5,3,5,28,.004);
+    ground(tile(pave(1),24,36),8,24,64,96,-.006);
     const turf=tex(768,768,(g,w,h)=>{
         g.fillStyle='#4e7c39';g.fillRect(0,0,w,h);
         for(let i=0;i<2300;i++){
@@ -225,22 +244,24 @@ function buildCourtyard(T,root,cpu){
     const dirt=paint(0xb3987c,tex(256,256,(g,w,h)=>{g.fillStyle='#d5cbbb';g.fillRect(0,0,w,h);grain(g,w,h,88)}));
     const curb=(x,z,u,v)=>{
         const n=Math.max(1,Math.round(Math.hypot(x-u,z-v)/.49)),dx=(u-x)/n,dz=(v-z)/n;
-        for(let i=0;i<n;i++)box(i%2?plinth:white,x+dx*(i+.5),.061,z+dz*(i+.5),Math.hypot(dx,dz)+.002,.12,.125,-Math.atan2(dz,dx))
+        for(let i=0;i<n;i++){
+            if(Math.hypot(x+dx*(i+.5)+4.75,z+dz*(i+.5))<3.12)continue;
+            box(i%2?plinth:white,x+dx*(i+.5),.061,z+dz*(i+.5),Math.hypot(dx,dz)+.002,.12,.125,-Math.atan2(dz,dx))
+        }
     };
     function bed(x,z,u,v,soil=false){
         const w=u-x,d=v-z;
         ground(soil?dirt:tile(turf.clone(),w/4,d/4),(x+u)/2,(z+v)/2,w,d,.064);
         curb(x,z,u,z);curb(u,z,u,v);curb(u,v,x,v);curb(x,v,x,z)
     }
-    for(const [x,u] of [[-14.7,-5.95],[-3.55,5.24]])for(const [z,v] of [[-9.68,-1.06],[1.06,8.45]])bed(x,z,u,v);
-    bed(-14.7,10.5,-5.95,16.3);bed(-14.7,18.6,-7.15,23.5);
-    bed(-3.55,10.5,5.24,13.25);bed(7.56,9.74,12.85,13.25);
-    for(const z of [26.2,34.95])bed(-15.1,z,-12.6,z+3.54);
-    bed(-7.65,25.8,-5.68,38.97);
-    bed(.4,29.2,4.65,38.43);
-    bed(-4.75,36.37,-.93,38.43);bed(-4.75,28.96,-.93,31.6);
-    curb(7.56,8.46,7.56,-7.6);
-    for(const [x,z,w,d] of hedges)bed(x-w*.6,z-d*.5,x+w*.6,z+d*.5);
+    // The four lawns stop short of the round island, leaving a paved ring.
+    for(const [x,u] of [[-14.75,-5.96],[-3.54,5.25]])for(const [z,v] of [[-9.7,-1.22],[1.22,8.46]])bed(x,z,u,v);
+    bed(-14.75,10.6,-5.96,14.48);bed(-3.54,10.6,5.25,13.22);
+    bed(-14.75,16.66,-7.36,19.57);
+    bed(-15.9,26.42,-9.72,38.22);
+    bed(-7.19,26.42,4.7,38.22);
+    bed(8.29,23.23,10.04,37.6);
+    for(const [x,z,w,d] of hedges)bed(x-w*.5,z-d*.71,x+w*.5,z+d*.71);
     const disc=new T.CircleGeometry(1,64);
     function roundBed(x,z,r,mat,n,y){
         add(disc,mat,x,y,z,r,r,1,-pi/2);
@@ -249,14 +270,18 @@ function buildCourtyard(T,root,cpu){
             box(i%2?white:plinth,x+r*Math.sin(a),.07,z+r*Math.cos(a),2*r*Math.tan(pi/n),.14,.14,a)
         }
     }
-    roundBed(-4.75,0,1.67,tile(turf.clone(),1,1),24,.079);
-    roundBed(0,20,6.05,tile(pave(1),3,3),76,.025);
-    for(const [x,z] of palms)roundBed(x,z,.78,dirt,12,.075);
-    // Grates cross the shallow channel at the break in the kerbs.
-    for(let x of [3.05,8.23]){
-        box(plinth,x,.013,8.97,1.09,.018,.33);
-        for(let i=0;i<16;i++)box(iron,x-.51+.068*i,.03,8.97,.032,.016,.34)
+    for(let i=0;i<32;i++){
+        const a=pi*(i+.5)/16,dx=3.13*Math.sin(a),dz=3.13*Math.cos(a);
+        if(Math.min(Math.abs(dx),Math.abs(dz))>1.1)box(i%2?white:plinth,-4.75+dx,.061,dz,.62,.12,.125,a)
     }
+    const pavers=tile(pave(1),1.5,1.5);
+    add(disc,pavers,-4.75,.073,0,3.1,3.1,1,-pi/2);
+    roundBed(-4.75,0,1.39,tile(turf.clone(),1,1),24,.079);
+    const plinthDisc=new T.CylinderGeometry(.5,.5,1,80);
+    add(plinthDisc,brown,0,.052,20,12.2,.104,12.2);
+    add(disc,tile(pave(1),4.6,4.6),0,.106,20,6.1,6.1,1,-pi/2);
+    for(const [x,z] of palms)if(z<24||x>8&&z<25)roundBed(x,z,.78,dirt,12,.075);
+
     // Contact shading also works on the compatibility renderer.
     const shade=flat(0xffffff,tex(256,256,(g,w,h)=>{
         const a=g.createRadialGradient(128,128,0,128,128,128);
@@ -268,7 +293,7 @@ function buildCourtyard(T,root,cpu){
         ground(shade,x+1.25*s,z-1.27*s,8.8*s,7.6*s,.081)
     }
     ground(shade,6.4,-12.82,6,4,.021);
-    ground(shade,12,0,10.8,26,.03);
+    ground(shade,13,5,6.2,14.5,.03);
 
     const fan=flat(0xffffff,tex(256,256,(g,w,h)=>{
         g.fillStyle='#c6c6bf';g.fillRect(0,0,w,h);g.translate(128,128);
@@ -352,54 +377,43 @@ function buildCourtyard(T,root,cpu){
     face(sign('CLASSROOM   E-3','#0c4150',995),X,3.075,-17.925,2.36,.415);
     box(white,X,3.372,-16.6,.19,.058,1.05);
     box(light,X,3.332,-16.6,.156,.034,1.01);
-    const navy=paint(0x1c3357);
-    box(navy,-2.99,11.033,-13.09,15.02,1.37,.19);
-    face(sign('S I M A D  U N I V E R S I T Y','#1b3968'),-2.99,11.04,-12.982,14.96,1.27);
-    for(let x of [-11.8,12]){post(iron,x,12.3,-13.55,.042,4.6);post(black,x,10.69,-14,.95,1.17)}
-    // The right-hand building has sun hoods, vent blocks and a service lane behind it.
-    const vent=paint(0xffffff,tex(144,240,(g,w,h)=>{
+    box(plinth,-2.99,10.986,-13.09,14.78,1.19,.19);
+    face(sign('SIMAD UNIVERSITY','#171c24'),-2.99,11.001,-12.982,14.74,1.16);
+    // The two-storey wing continues into the arcade, beside the faculty lane.
+    const vent=paint(exterior.sill,tex(192,192,(g,w,h)=>{
         g.fillStyle='#ece9d9';g.fillRect(0,0,w,h);
-        for(let j=0;j<8;j++)for(let i=0;i<4;i++){
-            g.fillStyle='#afa692';g.fillRect(6+i*36,3+j*30,24,20);
-            g.fillStyle='#3e414b';g.fillRect(7+i*36,8+j*30,22,12)
+        for(let j=0;j<8;j++)for(let i=0;i<8;i++){
+            g.fillStyle='#afa692';g.fillRect(3+i*24,2+j*24,18,20);
+            g.fillStyle='#383e47';g.fillRect(4+i*24,6+j*24,16,14)
         }
     }));
-    box(cream,11.72,3.85,.2,5.04,7.7,15.6);
-    box(cream,19.65,4.74,-2.22,1.24,9.48,22.46);
-    for(const [x,s,z,d] of [[9.2,-1,.2,15.6],[14.24,1,.2,15.6],[19.03,-1,-2.22,22.46]]){
-        const a=s*pi/2;
-        box(plinth,x,.21,z,.16,.42,d);
-        box(sill,x,3.69,z,.35,.22,d);
-        box(sill,x,7.72,z,.52,.20,d);
-        for(let j=0;j<Math.floor(d/3);j++){
-            const t=z-d/2+1.67+3.06*j;
-            for(let y of [1.86,5.59]){
-                if(j<2&&x<10&&y<3){
-                    face(vent,x-.017,y,t,1.06,1.65,a);continue
-                }
-                panes(x,y,t,a,1.53,1.42);
-                box(white,x+s*.25,y+.914,t,.76,.145,2.17);
-                for(const side of [-1,1])box(sill,x+s*.14,y+.675,t+side*.927,.36,.392,.113)
-            }
-            if(x>10&&j%2===1){
-                condenser(x+s*.26,3.085,t-.7,a);
-                post(iron,x+s*.1,2.09,t-1.3,.044,2.14);
-                box(iron,x+s*.11,3.12,t-1.19,.05,.041,.27)
-            }
+    box(cream,24.3,3.85,5,23.4,7.7,10);
+    box(plinth,24.3,.24,5,23.51,.48,10.12);
+    box(sill,24.3,3.82,5,23.68,.21,10.21);
+    for(const z of [2.17,5.01,7.85])for(const y of [1.89,5.62]){
+        if(y<2&&z<6)face(vent,12.57,y,z,1.18,1.48,-pi/2);
+        else panes(12.59,y,z,-pi/2,1.58,1.48);
+        box(sill,12.36,y+.98,z,.83,.116,1.97);
+    }
+    for(let i=0;i<7;i++){
+        const x=14.42+i*3.25;
+        for(const y of [1.8,5.54]){
+            panes(x,y,0,pi,1.64,1.36);
+            box(sill,x,y+.89,-.28,2.12,.13,.71);
+            for(const s of [-1,1])box(cream,x+.93*s,y+.49,-.18,.146,.74,.36);
+            box(sunken,x,y+1.42,-.02,1.21,.19,.065)
         }
     }
-    for(const [z,a] of [[8,0],[-7.6,pi]]){
-        box(plinth,11.72,.21,z,5.18,.42,.144);
-        box(sill,11.72,3.69,z,5.42,.22,.35);
-        box(sill,11.72,7.72,z,5.53,.20,.51);
-        for(const x of [10.54,12.96])for(const y of [1.85,5.59])panes(x,y,z,a,1.34,1.42);
-        for(const x of [9.28,14.16])box(sill,x,4.04,z,.22,7.24,.18)
+    // Teaching facade along the car court.
+    for(let j=0;j<5;j++){
+        const x=21.8+3.14*j;
+        box(cream,x,5.12,-13.49,3.15,10.24,.98);
+        box(sill,x,10.27,-13.1,3.15,.165,1.37);
+        box(plinth,x,.19,-12.95,3.15,.38,.104);
+        for(const y of [1.66,5.08,8.5])panes(x,y,-12.96,0,1.53,1.54)
     }
-    box(grey,8.5,.086,.21,1.44,.17,15.6);
-    const bin=paint(0xc27777);
-    post(bin,8.56,.531,-7.11,.485,.73);
-    post(brown,8.56,.902,-7.11,.543,.054);
-    post(bin,8.56,.933,-7.11,.55,.042);
+    for(const [x,z] of bollards)box(stone,x,.276,z,.61,.55,.61);
+
     // Two-level mosque portico, alternating green stair runners and a minaret.
     const arch=new T.Shape();
     arch.moveTo(-1.43,1.46);arch.lineTo(1.43,1.46);arch.lineTo(1.43,0);
@@ -488,17 +502,17 @@ function buildCourtyard(T,root,cpu){
             g.beginPath();g.ellipse(rand()*w,rand()*h,3+rand()*6,3,rand()*pi,0,2*pi);g.fill()
         }
     }));
-    for(const [x,z,w,d] of hedges){
-        for(let k=0;k<7;k++){
-            const t=z+d*((k+.5)/7-.5);
-            box(leafWall,x,.49,t,w,.82,d/7);
-            for(let i=0;i<4;i++)add(plane,leaves[i%3],x+(i%2?.39:-.39),.65,t+rand()*.6-.3,.87,.74,1,.07,pi/2,.4)
+    const bloom=paint(0xffffff,tex(512,96,(g,w,h)=>{
+        for(let j=0;j<1350;j++){
+            const x=rand()*w,y=rand()*h;
+            g.fillStyle=rand()<.19&&y<h*.62?'#da9bb6':rand()<.5?'#4b7331':'#7e9b4c';
+            g.beginPath();g.ellipse(x,y,5,3,rand()*pi,0,pi*2);g.fill()
         }
-    }
-    const globe=new T.SphereGeometry(.5,14,10);
-    for(const [x,z] of globes){
-        post(iron,x,.91,z,.077,1.82);post(iron,x,1.82,z,.18,.093);
-        add(globe,white,x,2,z,.38,.38,.38)
+    }));bloom.side=T.DoubleSide;bloom.alphaTest=.45;
+    for(const [x,z,w,d] of hedges){
+        box(leafWall,x,.33,z,w,.52,d);
+        for(const k of [-1,1])face(bloom,x,.46,z+k*d*.51,w+.12,.66,k<0?pi:0);
+        face(bloom,x,.55,z,w,.55)
     }
 
     // Frames 49–64 and 197–208. Both elevations face walkable plazas.
@@ -513,6 +527,7 @@ function buildCourtyard(T,root,cpu){
         if(logo?.naturalWidth)g.drawImage(logo,0,0,w,h)
     }));
     const title=lettering('SIMAD UNIVERSITY');
+    title.map.userData.signage=true;
     const niche=paint(0xe6bf90,tex(256,512,(g,w,h)=>{
         const r=g.createLinearGradient(0,0,0,h);r.addColorStop(0,'#735e53');r.addColorStop(.26,'#e9c8a1');r.addColorStop(1,'#fff8e1');
         g.fillStyle=r;g.fillRect(0,0,w,h);grain(g,w,h,12)
@@ -520,26 +535,26 @@ function buildCourtyard(T,root,cpu){
     const drum=new T.CylinderGeometry(.5,.5,1,72);
     for(let j=0;j<5;j++){
         const d=8.6-j*.43;
-        add(drum,j===4?sill:stonework,0,.089+j*.131,20,d,.133,d);
-        if(j<4)add(drum,plinth,0,.15+j*.131,20,d+.02,.034,d+.02)
+        add(drum,j===4?sill:stonework,0,.17+j*.131,20,d,.133,d);
+        if(j<4)add(drum,plinth,0,.231+j*.131,20,d+.02,.034,d+.02)
     }
-    box(cream,0,2.09,20,4.25,2.86,.47);
-    box(sill,0,3.53,20,4.41,.11,.59);
-    box(plinth,0,2.99,20,4.3,.64,.56);
+    box(cream,0,2.24,20,4.25,3.07,.47);
+    box(sill,0,3.8,20,4.41,.11,.59);
+    box(plinth,0,3.45,20,4.3,.55,.56);
     for(const k of [-1,1]){
-        box(trim,k*2.06,2.116,20,.26,2.94,.76);
-        box(sill,k*2.06,3.61,20,.32,.112,.82);
-        face(title,0,2.99,20+k*.285,3.84,.55,k===1?0:pi);
-        box(sill,0,2.23,20+k*.254,.625,.695,.065);
-        face(emblem,0,2.23,20+k*.29,.56,.56,k===1?0:pi);
-        box(plinth,0,.688,20+k*1.875,.5,.013,3.17);
-        box(plinth,k*2.7,.688,20,1.5,.013,.38);
+        box(cream,k*2.08,2.37,20,.31,3.27,.76);
+        box(sill,k*2.08,4.04,20,.32,.112,.82);
+        face(title,0,3.45,20+k*.312,3.83,.51,k===1?0:pi);
+        box(sill,0,2.64,20+k*.254,.625,.695,.065);
+        face(emblem,0,2.64,20+k*.29,.56,.56,k===1?0:pi);
+        box(plinth,0,.768,20+k*1.74,.73,.015,3.4);
+
         for(const s of [-1,1]){
             const x=1.18*s,z=20+k*.3;
-            box(niche,x,1.59,z-k*.056,1.24,1.83,.025);
-            for(const v of [-1,1])box(cream,x+v*.65,1.24,z,.11,1.13,.126);
-            add(curve,cream,x,1.8,z-k*.056,.42,.48,.38,0,k===1?0:pi);
-            box(sill,x,2.56,z,1.43,.1,.14)
+            box(niche,x,1.74,z-k*.056,1.24,1.95,.025);
+            for(const v of [-1,1])box(cream,x+v*.65,1.405,z,.11,1.34,.126);
+            add(curve,cream,x,2.06,z-k*.056,.42,.39,.38,0,k===1?0:pi);
+            box(cream,x,2.884,z,1.43,.54,.14)
         }
     }
 
@@ -572,7 +587,7 @@ function buildCourtyard(T,root,cpu){
             g.fillStyle='#957958';g.fillRect(-13,9,26,6);g.restore()
         }
     }));
-    for(let i=0;i<9;i++){
+    for(let i=0;i<5;i++){
         const z=11.5+3*i;
         box(cream,19.82,3.91,z,1.64,7.82,3);
         box(sunken,18.981,3.92,z,.02,7.77,3);
@@ -582,20 +597,56 @@ function buildCourtyard(T,root,cpu){
             box(trim,16.32,y+3.56,z,.43,.19,3);
             box(cream,16.32,y+1.72,z-1.5,.43,3.49,.39);
             box(sill,16.32,y+2.04,z-1.5,.51,.115,.48);
-            if(i===4&&y<1){doorPanel(18.93,z,y,-pi/2);continue}
+            if(i===2&&y<1){doorPanel(18.93,z,y,-pi/2);continue}
             if(i%3)panes(19,1.63+y,z,-pi/2,1.4,1.65);else doorPanel(18.93,z,y,-pi/2);
             box(lattice,16.32,y+.506,z,.219,.90,2.7);
             box(sill,16.32,y+1,z,.381,.107,2.72);
             add(curve,cream,16.51,y+2.07,z,.922,.97,1.21,0,-pi/2)
         }
     }
-    for(const z of [10,37])box(cream,17.62,3.9,z,3.04,7.8,.32);
-    roof(18.9,7.89,23.5,28,6.7,1.54,pi/2);
-    roof(11.72,7.92,.2,16.12,5.52,1.23,pi/2);
-    box(cream,19.65,4.74,9.56,1.24,9.48,1.24);
-    for(let i=0;i<3;i++)box(sill,15.98+i*.29,.06+i*.12,23.5,.32,.12,2.86);
-    box(plinth,15.9,3.81,23.5,1.48,.15,3.46);
-    for(const z of [22,25])box(sill,15.79,2,z,.21,3.5,.22);
+    for(const z of [10,25])box(cream,17.62,3.9,z,3.04,7.8,.32);
+    roof(18.9,7.89,17.5,16,6.7,1.54,pi/2);
+    // Low roof with perforated arch screens across from the long cobalt shade.
+    box(cream,19.64,2.23,31.16,6.64,4.46,12.32);
+    box(plinth,16.32,.16,31.16,.12,.32,12.32);
+    roof(19.62,4.49,31.16,13.17,7.62,1.76,pi/2);
+    const tracery=paint(exterior.sill,tex(256,384,(g,w,h)=>{
+        g.fillStyle='#fff6e4';g.fillRect(0,0,w,h);
+        g.beginPath();g.arc(128,138,116,pi,2*pi);g.lineTo(244,370);g.lineTo(12,370);g.clip();
+        for(let i=0;i<8;i++)for(let j=-1;j<12;j++){
+            g.save();g.translate(16+i*32,16+j*32);g.rotate(pi/4);
+            g.fillStyle='#353539';g.fillRect(-10,-10,20,20);g.restore()
+        }
+    }));
+    for(const z of [26.38,29,33.1,35.76]){
+        if(z===29||z===33.1){
+            face(tracery,16.306,2.14,z,2.33,3.42,-pi/2);
+            add(curve,sill,16.31,2.64,z,.78,.79,.55,0,-pi/2);
+            for(const s of [-1,1])box(sill,16.23,1.55,z+s*1.16,.2,2.28,.112)
+        }else{
+            doorPanel(16.24,z,0,-pi/2);
+            box(sill,16.02,2.61,z,.93,.27,2.6);
+            for(const s of [-1,1]){
+                box(cream,16.02,1.29,z+1.19*s,.93,2.58,.21);
+                add(cube,plinth,16.02,3.05,z+s*.67,1.25,.093,1.55,s*.51)
+            }
+            const pediment=new T.Shape();pediment.moveTo(-1.28,0);pediment.lineTo(1.28,0);pediment.lineTo(0,.7);pediment.closePath();
+            add(new T.ExtrudeGeometry(pediment,{depth:.93,bevelEnabled:false}),cream,16.31,2.71,z,1,1,1,0,-pi/2)
+        }
+    }
+
+    roof(24.3,7.74,5,24.58,10.97,1.72);
+    // The corner turns back to face the small shade tent.
+    for(const y of [.36,4]){
+        box(cream,14.43,y+1.73,10,3.74,3.59,.36);
+        box(sunken,14.44,y+1.99,10.19,2.75,2.13,.1);
+        add(curve,cream,14.43,y+2.07,10.26,.97,.98,1);
+        box(lattice,14.43,y+.51,10.36,2.76,.92,.21);
+        box(sill,14.43,y+1,10.38,2.76,.12,.33)
+    }
+    for(let i=0;i<3;i++)box(sill,15.98+i*.29,.06+i*.12,17.5,.32,.12,2.86);
+    box(plinth,15.9,3.81,17.5,1.48,.15,3.46);
+    for(const z of [16,19])box(sill,15.79,2,z,.21,3.5,.22);
     // Matching balcony and ceiling shadows along the teaching block.
     for(const x of [-12.8,12.8])for(const y of [3.49,6.93,10.34]){
         box(soffit,x,y,-12.17,3.44,.15,1.72);
@@ -607,7 +658,26 @@ function buildCourtyard(T,root,cpu){
         }
     }
     for(let i=0;i<17;i++)box(cream,-18.19,9.38,15-i*1.7,.62,.54,.49);
-    // Garden hall and the open passage from the parking area.
+    // The Faculty sign faces the short, three-car court, opposite the mosque.
+    box(cream,37.7,5.14,-6.34,3.4,10.28,13.54);
+    box(plinth,36,.19,-6.34,.18,.38,13.54);
+    for(let i=-1;i<=1;i++){
+        const z=-6.45+i*3.85;
+        box(trim,36,5.04,z,.14,9.41,2.14);
+        for(const y of [1.82,5.21,8.64])if(i||y>2)panes(35.92,y,z,-pi/2,1.82,1.65)
+    }
+    doorPanel(35.88,-6.45,0,-pi/2);
+    function gallery(x,z,y,d){
+        box(sill,x+.79,y,z,1.88,.22,d);
+        for(let i=0;i<=Math.ceil(d);i++)box(iron,x,y+.62,z-d/2+d*i/Math.ceil(d),.043,1.16,.056);
+        for(let j=0;j<6;j++)box(iron,x,y+.21+j*.19,z,.053,.046,d)
+    }
+    gallery(34.32,-6.45,3.31,11.53);
+    gallery(34.32,-6.45,6.73,3.08);
+    box(cream,34.26,3.38,-6.45,.21,.85,11.57);
+    face(lettering('FACULTY OF ACCOUNTANCY','#0e5445','#f6e3b6'),34.14,3.38,-6.45,11.47,.8,-pi/2);
+    for(const y of [3.42,6.84])doorPanel(35.88,-6.45,y,-pi/2);
+    // Shaded entrance and repeated lintels of the garden hall.
     box(cream,5,3.73,44,20,7.46,8);
     roof(5,7.46,44,21.02,9,1.93);
     for(const k of [-1,1]){
@@ -616,57 +686,145 @@ function buildCourtyard(T,root,cpu){
         box(trim,5,3.73,z,20,.19,.24);
         for(let i=-3;i<=3;i++){
             const x=5+i*2.8;
-            if(i===0)doorPanel(x,z+k*.08,.0,a);
+            if(i===0)doorPanel(x,z+k*.08,0,a);
             else panes(x,1.92,z,a,1.54,1.5);
             panes(x,5.51,z,a,1.54,1.5);
             for(const y of [2.79,6.4])box(sill,x,y,z+k*.15,1.93,.126,.52)
         }
-        for(const x of [-4.8,14.8])box(trim,x,3.86,z,.38,7.09,.18);
-        box(pine,5,3.01,z+k*.59,3.72,.154,1.62)
+        for(const x of [-4.8,14.8])box(trim,x,3.86,z,.38,7.09,.18)
     }
-    for(const s of [-1,1])for(const z of [42,46])for(const y of [1.92,5.51])panes(5+10*s,y,z,s*pi/2,1.72,1.65);
-    // Rear court, accountancy entrance and gate. The passages remain outdoors.
-    box(cream,17.42,5.14,56.86,4.84,10.28,11.72);
-    box(plinth,15,.19,56.86,.18,.38,11.72);
-    for(let i=-1;i<=1;i++){
-        const z=56.8+i*3.65;
-        box(trim,15,5.04,z,.14,9.41,2.14);
-        for(const y of [1.82,5.21,8.64])if(i||y>2)panes(14.92,y,z,-pi/2,1.82,1.65);
+    for(const s of [-1,1])for(const z of [41.45,44,46.55])for(const y of [1.92,5.51]){
+        panes(5+10*s,y,z,s*pi/2,1.52,1.49);
+        box(sill,5+10.17*s,y+.92,z,.51,.136,1.98)
     }
-    doorPanel(14.88,56.8,0,-pi/2);
-    box(sill,14.3,3.23,56.8,2,.22,10.92);
-    box(cream,13.34,3.41,56.8,.21,.92,10.92);
-    face(lettering('FACULTY OF ACCOUNTANCY','#0e5445','#f6e3b6'),13.22,3.41,56.8,10.76,.88,-pi/2);
-    for(let i=-5;i<=5;i++)box(iron,13.3,4.22,56.8+i,.043,.86,.056);
-    for(let j=0;j<4;j++)box(iron,13.3,3.98+j*.22,56.8,.053,.046,10.74);
-    box(cream,1,1.87,63,37,3.74,2);
-    box(plinth,1,.17,62,37,.34,.15);
-    roof(1,3.8,63.6,38,4.25);
-    for(let j=0;j<10;j++){
-        const x=-15+3.27*j;
-        if(j%3===2)doorPanel(x,61.9,0,pi);else panes(x,1.77,62,pi,1.38,1.28);
-        box(iron,x,1.72,60.3,.094,3.44,.094)
+    for(const y of [3.49,7.02]){
+        box(sill,5,y,38.94,4.1,.18,2.25);
+        if(y<4)rail(5,3.57,37.86,4)
     }
-    box(pine,0,3.48,61.2,34,.133,2.36);
-    for(const [x,z,d] of [[-17.28,39,47],[19.25,44,16]]){
-        box(cream,x,1.64,z,.4,3.28,d);
-        box(trim,x,.2,z,.48,.4,d);
-        for(let i=0;i<d/3;i++){
-            const t=z-d/2+i*3;
-            box(trim,x,1.8,t,.52,3.6,.27);
-            add(drum,cream,x,3.19,t+1.5,.98,.33,2.99,0,0,pi/2)
+    // Narrow passage between the low gable and the shaded hall.
+    function gable(x,z,w,d,y,h){
+        const a=Math.atan(2*h/w);
+        for(const s of [-1,1])add(cube,metal,x+s*w/4,y+h/2,z,w*.5/Math.cos(a)+.045,.142,d,0,0,-s*a);
+        const triangle=new T.Shape();triangle.moveTo(-.5,0);triangle.lineTo(.5,0);triangle.lineTo(0,1);triangle.closePath();
+        add(new T.ExtrudeGeometry(triangle,{depth:1,bevelEnabled:false}),cream,x,y,z-d/2+.29,w-.52,h,d-.58)
+    }
+    box(cream,-14.6,1.91,44.8,5.2,3.82,13.6);
+    gable(-14.6,44.8,5.91,14.37,3.78,1.18);
+    for(let j=0;j<5;j++){
+        const z=39.42+2.69*j;
+        if(j===3)doorPanel(-11.93,z,0,pi/2);
+        else panes(-11.98,1.59,z,pi/2,1.21,1.06);
+        face(vent,-11.98,3.2,z,1.2,.28,pi/2)
+    }
+    doorPanel(-14.65,37.91,0,pi);
+    // Frames 515–1200. A long, single-floor veranda with a flowering border.
+    box(cream,6.5,1.91,50,23,3.82,4);
+    box(plinth,6.5,.207,52,23,.414,.14);
+    box(soffit,6.5,3.55,52.94,23.39,.122,2.28);
+    box(sill,6.5,3.64,54.05,23.41,.234,.14);
+    for(let j=0;j<9;j++){
+        const x=-3.72+2.54*j;
+        if(j%3===1)doorPanel(x,52.08,0);
+        else panes(x,1.79,52,0,1.46,1.34)
+    }
+    for(let i=0;i<7;i++)box(iron,-4.9+3.79*i,1.78,53.79,.092,3.56,.092);
+    for(const x of [-5,18])box(plinth,x,.21,50,.14,.42,4);
+    // Opposite the veranda, the screen wall stops before the vehicle gate.
+    box(cream,-5.27,1.84,68.15,23.94,3.68,4.3);
+    roof(-5.27,3.7,68.15,24.62,5.21,1.39);
+    for(let i=0;i<7;i++){
+        const x=-15.5+i*3.4;
+        if(i===3)doorPanel(x,65.9,0,pi);
+        else face(vent,x,1.95,65.975,2.91,1.94,pi)
+    }
+    face(vent,6.73,1.96,68,2.81,1.88,pi/2);
+    // Striped stone piers and two open landings close the far end of the car park.
+    const stoneStrips=[0x8d9096,0xc8b392].map(tint=>paint(tint,tex(192,768,(g,w,h)=>{
+        for(let j=0;j<96;j++)for(let i=-1;i<4;i++){
+            const c=157+rand()*98;g.fillStyle='rgb('+c+','+c+','+c+')';
+            g.fillRect(i*64+(j%2)*32,j*8,63,7.6)
+        }
+        grain(g,w,h,35)
+    })));
+    box(cream,19.53,3.78,59.96,3.46,7.56,20.1);
+    for(const z of [52.9,67]){
+        box(cream,16.4,4.27,z,2.83,8.54,3.32);
+        box(sill,16.4,8.56,z,3.08,.19,3.58);
+        for(let j=0;j<6;j++)for(let k=-1;k<=1;k++)box(glass[1],14.965,.88+j*1.35,z+k*.76,.093,.94,.41)
+    }
+    for(const z of [55.87,64.05]){
+        gallery(15.9,z,3.72,2.75);
+        box(sill,16.92,7.55,z,2.16,.19,2.85);
+        for(const y of [0,3.82])doorPanel(17.73,z,y,-pi/2)
+    }
+    box(cream,16.94,3.76,59.96,1.86,7.52,5.85);
+    for(const y of [1.78,5.58])for(const z of [57.99,59.96,61.93])panes(16,y,z,-pi/2,1.45,1.46);
+    for(let i=-1;i<=1;i++)box(stoneStrips[i?0:1],15.69,3.91,59.96+i*1.99,.49,7.82,.87);
+    for(let j=0;j<=18;j++)box(iron,16.11,8.04,57.05+j*.324,.035,1.06,.035);
+    box(iron,16.11,8.57,59.96,.069,.064,5.91);
+
+    // Curved perimeter panels, scalloped twin piers and the brown steel gate.
+    function fence(x,z,d,a=0){
+        const n=Math.ceil(d/3.92),l=d/n;
+        const cap=new T.Shape();
+        cap.moveTo(-.5,0);cap.quadraticCurveTo(0,1,.5,0);cap.closePath();
+        const archTop=new T.ExtrudeGeometry(cap,{depth:.26,bevelEnabled:false});
+        box(cream,x,1.44,z,d,2.88,.23,a);
+        for(let i=0;i<=n;i++){
+            const s=i*l-d/2;
+            box(trim,x+s*Math.cos(a),1.565,z-s*Math.sin(a),.27,3.13,.37,a);
+            if(i===n)break;
+            const u=x+(s+l/2)*Math.cos(a),v=z-(s+l/2)*Math.sin(a);
+            add(archTop,cream,u-.13*Math.sin(a),2.87,v-.13*Math.cos(a),l,1.21,1,0,a)
         }
     }
-    // Vehicle gate and square water tower.
-    for(const z of [40.6,46.4]){
-        box(trim,-16.45,2.29,z,1.32,4.58,.63);
-        box(sill,-16.45,4.64,z,1.54,.18,.86)
+    fence(-17,19.43,7.42,pi/2);fence(-17,47.62,37.06,pi/2);
+    fence(19.12,43.98,14.5,pi/2);fence(16.61,69.96,4.95);
+    const fanTop=new T.Shape();
+    fanTop.moveTo(-.77,0);fanTop.lineTo(-1.49,1.24);
+    fanTop.quadraticCurveTo(0,3.45,1.49,1.24);fanTop.lineTo(.77,0);fanTop.closePath();
+    const finial=new T.ExtrudeGeometry(fanTop,{depth:.91,bevelEnabled:true,bevelSize:.058,bevelThickness:.068,bevelSegments:2});
+    const redwood=paint(0x793d34);
+    for(const s of [-1,1]){
+        const x=10.84+s*3.33;
+        box(cream,x,2.42,69.12,1.64,4.84,1.03);
+        add(finial,cream,x,4.82,68.66,1,1,1);
+        box(trim,x,4.69,69.12,1.77,.14,1.12);
+        box(redwood,10.84+1.26*s,1.4,69.52,2.48,2.8,.137);
+        for(let k=0;k<14;k++)box(k===0?iron:brown,10.84+(.032+k*.185)*s,1.93,69.52,.034,3.86,.168)
     }
-    for(let j=0;j<26;j++)box(j%2?brown:wood,-16.87,1.82,40.75+j*.22,.14,3.64,.211);
-    for(const x of [-14,-9.6])for(const z of [58,59.6])box(cream,x,4.32,z,.44,8.64,.44);
-    box(trim,-11.8,8.69,58.8,5.27,1.92,3.22);
-    box(sill,-11.8,9.73,58.8,5.58,.174,3.47);
+    box(sill,10.84,4.21,69.14,5.24,.26,.65);
+    for(const y of [2.79,3.82])box(iron,10.84,y,69.52,5.25,.06,.19);
+    // Second gate and the elevated square tank sit beside the minaret.
+    for(const z of [22.95,29.05])box(trim,-16.64,1.9,z,1.05,3.8,.44);
+    for(let j=-14;j<=14;j++)box(redwood,-16.87,1.5,26+j*.2,.14,3+.43*Math.cos(j*.11),.193);
+    box(cream,-15.1,1.52,18.05,3.8,3.04,4.1);
+    for(const z of [17.07,19.05])face(vent,-13.18,1.64,z,.86,.91,pi/2);
+    for(const x of [-16.66,-13.55])for(const z of [16.5,19.6])box(cream,x,5.2,z,.36,4.4,.36);
+    box(cream,-15.1,8.26,18.05,3.98,2.05,4.01);
+    for(const y of [7.29,9.28])box(sill,-15.1,y,18.05,4.22,.19,4.29);
 
+    // Covered seating court. The alternating low rails stop at the openings.
+    function barrier(x,z,length,angle){
+        const n=Math.ceil(length/.41);
+        for(let i=0;i<n;i++){
+            const a=length*((i+.5)/n-.5),u=x+Math.cos(angle)*a,v=z-Math.sin(angle)*a;
+            box(i%2?white:plinth,u,.38,v,length/n+.002,.151,.143,angle);
+            if(i%5===0||i===n-1)box(white,u,.169,v,.14,.337,.141,angle)
+        }
+    }
+    for(const z of [25.73,33.47])barrier(12.86,z,4.95,0);
+    for(const z of [26.98,32.22])barrier(10.27,z,2.5,pi/2);
+    for(const z of [27.43,29.55,31.67]){
+        box(sill,12.88,.75,z,3.32,.088,.71);
+        for(const k of [-1,1]){
+            box(sill,12.88,.457,z+k*.686,3.32,.077,.335);
+            for(const t of [-1,1]){
+                box(iron,12.88+t*1.39,.377,z,.082,.75,.086);
+                box(iron,12.88+t*1.39,.232,z+k*.686,.074,.453,.082)
+            }
+        }
+    }
     // Cobalt sun shades and circular outdoor study tables.
     const canopy=paint(0x3d58bd),edge=paint(0x263789);
     for(const [x,z,w,d] of shelters){
@@ -680,56 +838,97 @@ function buildCourtyard(T,root,cpu){
         box(edge,x,3.467,z,.114,.09,d+.47);
         ground(shade,x+.81,z-.67,w*1.76,d*1.74,.042)
     }
+    // Curved stone benches and circular paving pads cut into the palm lawns.
+    const arc=new T.Shape();
+    arc.absarc(0,0,1.25,-.88,.88,false);arc.absarc(0,0,.83,.88,-.88,true);arc.closePath();
+    const seatTop=new T.ExtrudeGeometry(arc,{depth:.075,bevelThickness:.013,bevelSize:.016,bevelSegments:2,curveSegments:12});
     for(const [x,z] of tables){
-        post(iron,x,.391,z,.16,.75);
-        post(iron,x,.051,z,.48,.095);
-        post(wood,x,.789,z,1.31,.085);
-        post(sill,x,.837,z,1.29,.036);
-        for(let j=0;j<4;j++){
-            const a=j*pi/2+.26,dx=Math.sin(a),dz=Math.cos(a);
-            const u=x+dx*.964,v=z+dz*.964;
-            box(wood,u,.463,v,.61,.079,.425,a);
-            box(iron,u,.227,v,.082,.46,.082,a);
-            box(iron,u,.058,v,.362,.055,.32,a);
-            for(const k of [-1,1])box(iron,u+dx*.19+dz*k*.246,.693,v+dz*.19-dx*k*.246,.038,.463,.052,a);
-            for(const y of [.77,.907])box(wood,u+dx*.19,y,v+dz*.19,.61,.096,.044,a)
+        add(disc,pavers,x,.081,z,1.79,1.79,1,-pi/2);
+        post(iron,x,.433,z,.133,.71);
+        post(sill,x,.137,z,.45,.104);
+        post(plinth,x,.809,z,1.29,.084);
+        post(sill,x,.86,z,1.31,.048);
+        for(let j=0;j<3;j++){
+            const a=j*2*pi/3+.2;
+            add(seatTop,sill,x,.494,z,1,1,1,-pi/2,0,a);
+            for(const t of [-.61,.61]){
+                const u=x+1.03*Math.cos(a+t),v=z-1.03*Math.sin(a+t);
+                post(iron,u,.296,v,.094,.433);
+                post(stone,u,.116,v,.174,.076)
+            }
         }
-        ground(shade,x,z,3.6,3.6,.039)
+        ground(shade,x,z,3.68,3.68,.085)
     }
-    const tyre=paint(0x17191d),alloy=paint(0xafb2b7),windshield=paint(0x1b3248);
-    windshield.metalness=.35;windshield.roughness=.2;
-    const cab=new T.BoxGeometry(),cp=cab.attributes.position;
-    for(let i=0;i<cp.count;i++)if(cp.getY(i)>0)cp.setXYZ(i,.85*cp.getX(i),.5,.69*cp.getZ(i));
-    cab.computeVertexNormals();
-    for(const [x,z,color] of cars){
-        const enamel=paint(color);enamel.metalness=.23;enamel.roughness=.33;
-        ground(shade,x,z,3.65,6.2,.035);
-        box(tyre,x,.397,z,1.87,.266,4.47);
-        add(cab,enamel,x,.749,z,1.94,.625,4.64);
-        add(cab,windshield,x,1.252,z+.22,1.72,.64,3.037);
-        for(const s of [-1,1]){
-            add(cube,enamel,x+s*.79,1.272,z-.998,.083,.794,.074,.62,0,s*.13);
-            add(cube,enamel,x+s*.79,1.272,z+1.44,.12,.76,.125,-.61,0,s*.13);
-            box(alloy,x+s*.867,1.042,z+.22,.032,.035,2.91);
-            box(iron,x+s*.9,.865,z+.26,.04,.046,.226);
-            box(alloy,x+s*.55,.5,z-2.232,.373,.047,.054)
+    // Section profiles keep the nose, shoulder, windscreen and roof continuous.
+    const tyre=paint(0x17191d),alloy=paint(0xafb2b7),tail=paint(0xb5292b);
+    const windshield=flat(0xffffff,tex(256,128,(g,w,h)=>{
+        const sky=g.createLinearGradient(0,0,0,h);
+        for(const [u,color] of [[0,'#5e7991'],[.36,'#33485d'],[.65,'#142336'],[1,'#283340']])sky.addColorStop(u,color);
+        g.fillStyle=sky;g.fillRect(0,0,w,h);
+        g.fillStyle='#d1e3ee18';g.transform(1,0,-.64,1,81,0);g.fillRect(25,0,22,h);g.fillRect(54,0,6,h)
+    }));
+    function coachwork(profile){
+        const pts=[],uv=[],idx=[];
+        for(const [i,[y,w,front,back]] of profile.entries()){
+            const r=w*.23;
+            const section=[[-w+r,front],[w-r,front],[w-.045,front+.073],[w,front+r],[w,back-r],[w-.045,back-.073],[w-r,back],[-w+r,back],[-w+.045,back-.073],[-w,back-r],[-w,front+r],[-w+.045,front+.073]];
+            for(const [j,[x,z]] of section.entries()){
+                pts.push(x,y,z);uv.push(j%2, i/(profile.length-1));
+                const a=i*12+j,b=i*12+(j+1)%12;
+                if(i)idx.push(a-12,a,b,b,b-12,a-12)
+            }
         }
-        box(sill,x,.588,z-2.265,.446,.147,.038);
-        for(let j=0;j<4;j++)box(iron,x,.694+j*.047,z-2.237,.809,.022,.026);
-        box(enamel,x,1.569,z+.22,1.49,.089,2.18);
-        box(tyre,x,.663,z-2.173,.92,.32,.094);
+        const top=pts.length/3-12;
+        for(let j=1;j<11;j++)idx.push(top,top+j+1,top+j);
+        const body=new T.BufferGeometry();
+        body.setAttribute('position',new T.Float32BufferAttribute(pts,3));body.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+        body.setIndex(idx);body.computeVertexNormals();return body
+    }
+    const body=coachwork([[.24,.86,-2.18,2.1],[.39,.943,-2.31,2.25],[.68,.96,-2.29,2.22],[.84,.93,-2.15,2.16],[.95,.903,-1.39,2.01],[1,.871,-1.2,1.86]]);
+    const cabins=[],roofs=[];
+    for(const [h,rear] of [[1.69,1.81],[1.44,1.19]]){
+        cabins.push(coachwork([[.974,.895,-1.31,1.98],[h-.03,.756,-.46,rear]]));
+        roofs.push(coachwork([[h-.042,.779,-.49,rear+.05],[h+.043,.741,-.39,rear-.055],[h+.067,.57,-.23,rear-.25]]))
+    }
+    const paints=new Map();
+    for(const [cx,cz,color,across] of cars){
+        frame=new T.Matrix4().makeRotationY(across?pi/2:0).setPosition(cx,0,cz);
+        if(!paints.has(color)){
+            const enamel=paint(color);enamel.metalness=.26;enamel.roughness=.29;paints.set(color,enamel)
+        }
+        const enamel=paints.get(color),suv=color===finishes[1]||color===finishes[3];
+        const h=suv?1.69:1.44;
+        ground(shade,0,0,3.72,6.6,.035);
+        add(body,enamel,0,0,0,1,1,1);
+        const shell=suv?0:1;
+        add(cabins[shell],windshield,0,0,0,1,1,1);
+        add(roofs[shell],enamel,0,0,0,1,1,1);
+        box(tyre,0,.575,-2.292,1.06,.34,.058);
+        box(tyre,0,.323,-2.246,1.61,.096,.082);
+        for(let j=0;j<5;j++)box(iron,0,.47+j*.061,-2.328,1.04,.022,.028);
+        box(sill,0,.49,-2.35,.43,.139,.032);
+        box(sill,0,.61,2.25,.42,.151,.032);
+        box(alloy,0,.772,2.215,1.52,.029,.042);
         for(const s of [-1,1]){
-            box(enamel,x+s*.813,1.312,z+.09,.115,.62,.121);
-            box(enamel,x+s*.982,1.139,z-.867,.269,.136,.207);
-            box(light,x+s*.679,.76,z-2.153,.394,.157,.142);
-            box(brown,x+s*.674,.777,z+2.141,.445,.186,.158);
+            box(alloy,s*.887,.99,.32,.03,.035,2.87);
+            box(tyre,s*.913,.336,.01,.079,.085,2.5);
+            box(iron,s*.844,(h+.964)/2,.31,.058,h-.95,.092);
+            for(const z of [.21,1.25])box(alloy,s*.954,.825,z,.032,.038,.158);
+            box(enamel,s*.98,1.062,-.91,.23,.104,.177);
+            box(iron,s*1.022,1.067,-.813,.133,.079,.02);
+            box(tyre,s*.695,.659,-2.263,.398,.189,.103,-s*.26);
+            box(grey,s*.695,.673,-2.279,.371,.126,.111,-s*.26);
+            box(light,s*.695,.714,-2.303,.357,.031,.111,-s*.26);
+            box(tail,s*.69,.738,2.185,.401,.143,.127,s*.26);
             for(const t of [-1,1]){
-                add(cylinder,tyre,x+s*.879,.383,z+t*1.484,.747,.25,.747,0,0,pi/2);
-                add(cylinder,alloy,x+s*1.012,.383,z+t*1.484,.451,.041,.451,0,0,pi/2);
-                add(cylinder,iron,x+s*1.04,.383,z+t*1.484,.21,.04,.21,0,0,pi/2)
+                const z=t*1.49;
+                for(const [mat,x,r,d] of [[tyre,.88,.759,.234],[iron,1,.535,.03],[alloy,1.02,.46,.025],[tyre,1.04,.131,.028]])
+                    add(cylinder,mat,x*s,.381,z,r,d,r,0,0,pi/2);
+                for(let j=0;j<4;j++)add(cube,iron,s*1.039,.381,z,.016,.4,.038,j*pi/4)
             }
         }
     }
+    frame=null;
 
     // A compound frond texture bends over a curved strip in 3D. The individual
     // leaflets are cut out, so the sky and buildings show through from below.
@@ -773,6 +972,7 @@ function buildCourtyard(T,root,cpu){
         ground(shade,x,z,2.15,2.15,.086)
     }
     for(const {geo,m,items} of batch.values()){
+        if(m.map?.image?.width>=960&&m.map.image.height<=180)m.map.userData.signage=true;
         const obj=new T.InstancedMesh(geo,m,items.length);
         items.forEach((t,i)=>obj.setMatrixAt(i,t));obj.castShadow=!m.isMeshBasicMaterial||!!m.alphaTest;
         obj.receiveShadow=!m.isMeshBasicMaterial;obj.userData.sky=m===sky;root.add(obj)
