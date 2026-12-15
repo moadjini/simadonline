@@ -23,6 +23,17 @@ function softwareRenderer(T,canvas,outside=false){
         const g=c.getContext('2d');g.drawImage(src,0,0,c.width,c.height);
         tex={data:g.getImageData(0,0,c.width,c.height).data,w:c.width,h:c.height,
             u:map.repeat.x,v:map.repeat.y,version:map.version};
+        // Sample smaller prefiltered versions of dense patterns at a distance.
+        // Reuse the existing canvas and keep the original level for close-ups.
+        if(outside&&(map.userData.signage||map.userData.paving)){
+            tex.levels=[tex];
+            for(let i=1;i<=5;i++){
+                c.width=Math.ceil(tex.w/(1<<i));c.height=Math.ceil(tex.h/(1<<i));
+                g.imageSmoothingQuality='high';g.drawImage(src,0,0,c.width,c.height);
+                tex.levels.push({data:g.getImageData(0,0,c.width,c.height).data,w:c.width,h:c.height})
+            }
+            tex.signage=!!map.userData.signage
+        }
         textures.set(map,tex);return tex
     }
     // Perspective-correct UVs, inverse depth and alpha for contact shadows.
@@ -34,7 +45,12 @@ function softwareRenderer(T,canvas,outside=false){
         const y0=Math.max(0,Math.ceil(Math.min(ay,by,cy))),y1=Math.min(height-1,Math.floor(Math.max(ay,by,cy)));
         if(x0>x1||y0>y1)return;
         const dx1=(cy-ay)/area,dy1=(ax-cx)/area,dx2=(ay-by)/area,dy2=(bx-ax)/area;
-        const tex=m.tex,red=m.r*light,green=m.g*light,blue=m.b*light;
+        let tex=m.tex;
+        const red=m.r*light,green=m.g*light,blue=m.b*light;
+        if(tex?.signage){
+            const scale=Math.abs((b.tu-a.tu)*(c.tv-a.tv)-(b.tv-a.tv)*(c.tu-a.tu))*tex.w*tex.h/Math.abs(area);
+            tex={...tex,...tex.levels[Math.max(0,Math.min(5,Math.round(.5*Math.log2(scale))))],levels:null}
+        }
         const az=a.inv,bz=b.inv-az,cz=c.inv-az;
         for(let y=y0;y<=y1;y++){
             let j=(x0-ax)*dx1+(y-ay)*dy1,k=(x0-ax)*dx2+(y-ay)*dy2;
@@ -48,9 +64,10 @@ function softwareRenderer(T,canvas,outside=false){
                     const q=1-j-k;
                     const u=(a.u*q+b.u*j+c.u*k)*tex.u/iz;
                     const v=(a.v*q+b.v*j+c.v*k)*tex.v/iz;
-                    const at=4*((((u-Math.floor(u))*tex.w)|0)+tex.w*(((v-Math.floor(v))*tex.h)|0));
-                    r*=tex.data[at]/255;g*=tex.data[at+1]/255;bv*=tex.data[at+2]/255;
-                    alpha*=tex.data[at+3]/255;
+                    const level=tex.levels?tex.levels[iz*fy>240?0:iz*fy>120?1:iz*fy>60?2:iz*fy>30?3:iz*fy>15?4:5]:tex;
+                    const at=4*((((u-Math.floor(u))*level.w)|0)+level.w*(((v-Math.floor(v))*level.h)|0));
+                    r*=level.data[at]/255;g*=level.data[at+1]/255;bv*=level.data[at+2]/255;
+                    alpha*=level.data[at+3]/255;
                     if(m.cutout){if(alpha<m.cutout)continue;alpha=1}
                 }
                 const idx=p*4;
@@ -139,7 +156,7 @@ function softwareRenderer(T,canvas,outside=false){
     }
     // Static sunlight for browsers without WebGL. Store the tallest surface
     // along each sun ray once, then use the camera depth to look it up.
-    const density=24,sw=56*density,sh=92*density;
+    const density=24,sw=72*density,sh=96*density;
     let sunlight=null;
     function bakeLight(scene){
         sunlight=new Float32Array(sw*sh);

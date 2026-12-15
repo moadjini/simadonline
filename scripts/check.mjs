@@ -42,18 +42,24 @@ console.log('PASS independent visitors, movement, chat, zone separation, seat lo
 const {readFileSync}=await import('node:fs');
 const {runInNewContext}=await import('node:vm');
 const campus=runInNewContext(readFileSync('docs/courtyard.js','utf8')+
-    '\n;({campusViews,buildCampusGrid,outsideBlocked,campusGuide,schoolDoor,palms,tables,cars})',
+    '\n;({campusViews,buildCampusGrid,outsideBlocked,campusGuide,schoolDoor,palms,tables,cars,gridStride,footprints,hedges,bollards})',
     {location:{search:''},URLSearchParams});
 const grid=campus.buildCampusGrid();
 for(const [name,{x,z}] of Object.entries(campus.campusViews)){
     assert(!campus.outsideBlocked(x,z),name+' is obstructed');
-    assert(grid.get(Math.round(x/.4)+128*Math.round(z/.4)),name+' is unreachable from E-3');
+    assert(grid.get(Math.round(x/.4)+campus.gridStride*Math.round(z/.4)),name+' is unreachable from E-3');
     assert(campus.campusGuide(x,z).every(Number.isFinite),name+' has no guide')
 }
-for(const [x,z] of [...campus.palms,...campus.tables,...campus.cars,[0,20],[4,44],[16,56]]){
+for(const [x,z] of [...campus.palms,...campus.tables,...campus.cars,...campus.hedges,...campus.bollards,...campus.footprints.map(([x,z,u,v])=>[(x+u)/2,(z+v)/2]),[0,20],[4,44],[16,59.96]]){
     assert(campus.outsideBlocked(x,z),'Missing collider at '+x+','+z)
 }
 for(let z=32.2;z>-17.42;z-=.05)assert(!campus.outsideBlocked(6.4,z),'E-3 path obstructed at '+z);
+// Sweep the entire path seen in the entrance sequence, including the turn by the tree.
+const path=[[10.84,67.4],[10.84,65.1],[-8.45,65.1],[-8.45,53],[-8.45,39],[-8.45,25.42],[-5.2,24],[-5.2,15],[-4.68,10],[6.4,9.42]];
+for(let i=1;i<path.length;i++){
+    const [x,z]=path[i-1],[u,v]=path[i];
+    for(let j=0;j<=200;j++)assert(!campus.outsideBlocked(x+(u-x)*j/200,z+(v-z)*j/200),'Blocked approach at segment '+i)
+}
 assert(campus.outsideBlocked(campus.schoolDoor.x,campus.schoolDoor.z));
 console.log('PASS meeting points, walkable E-3 route, courtyard and car park collision checks');
 
