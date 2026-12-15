@@ -34,75 +34,86 @@ const footprints=[
     [15,51,21,54.5],[17.8,54.5,21,65.5],[15.43,57,18,62.91],[15,65.25,21,70],
     [-17,22.7,-16,29.3],[6.69,68.15,15.26,70]
 ];
-function outsideBlocked(x,z){
+function near(dx,dz,r){return dx*dx+dz*dz<r*r}
+function outsideBlocked(x,z,m=0){
     if(x< -16.51||z>69.45||z< -17.43)return true;
     if(x>(z<0?35.57:z<37?15.44:18.66))return true;
     if(z< -12.52&&Math.abs(x-6.4)>1.29)return true;
-    for(const [l,t,r,b] of footprints)if(x>l-.32&&x<r+.32&&z>t-.32&&z<b+.32)return true;
-    if(Math.hypot(x,z-20)<4.56||x< -15.96&&Math.abs(z-14.4)<1.42)return true;
-    if(cars.some(([a,b,,across])=>Math.abs(x-a)<(across?2.58:1.29)&&Math.abs(z-b)<(across?1.29:2.58)))return true;
-    if(bollards.some(([a,b])=>Math.abs(x-a)<.63&&Math.abs(z-b)<.63))return true;
-    if(x>10.99&&x<14.8&&z>26.33&&z<32.78)return true;
-    if(x>9.97&&x<15.63&&Math.abs(Math.abs(z-29.6)-3.87)<.32)return true;
-    if(Math.abs(x-10.27)<.32&&Math.abs(Math.abs(z-29.6)-2.62)<1.53)return true;
-    for(let i=0;i<7;i++)if(Math.hypot(x+4.9-3.79*i,z-53.79)<.34)return true;
-    if(shelters.some(([a,b,w,d])=>Math.abs(Math.abs(x-a)-w/2)<.29&&Math.abs(Math.abs(z-b)-d/2)<.29))return true;
-    if(tables.some(([a,b])=>Math.hypot(x-a,z-b)<1.39))return true;
-    if(hedges.some(([a,b,w,d])=>Math.abs(x-a)<w/2+.21&&Math.abs(z-b)<d/2+.21))return true;
-    if(palms.some(([a,b])=>Math.hypot(x-a,z-b)<.54))return true;
-    return trees.some(([a,b,s])=>Math.hypot(x-a,z-b)<.31*s+.26)
+    for(const [l,t,r,b] of footprints)if(x>l-.32-m&&x<r+.32+m&&z>t-.32-m&&z<b+.32+m)return true;
+    if(near(x,z-20,4.56+m)||x< -15.96&&Math.abs(z-14.4)<1.42)return true;
+    if((z>54||z<0)&&cars.some(([a,b,,across])=>Math.abs(x-a)<(across?2.58:1.29)+m&&Math.abs(z-b)<(across?1.29:2.58)+m))return true;
+    if(z<0&&bollards.some(([a,b])=>Math.abs(x-a)<.63+m&&Math.abs(z-b)<.63+m))return true;
+    if(x>10.99-m&&x<14.8+m&&z>26.33-m&&z<32.78+m)return true;
+    if(x>9.97-m&&x<15.63+m&&Math.abs(Math.abs(z-29.6)-3.87)<.32+m)return true;
+    if(Math.abs(x-10.27)<.32+m&&Math.abs(Math.abs(z-29.6)-2.62)<1.53+m)return true;
+    if(Math.abs(z-53.79)<.34+m)for(let i=0;i<7;i++)if(near(x+4.9-3.79*i,z-53.79,.34+m))return true;
+    if(x>9&&shelters.some(([a,b,w,d])=>Math.abs(Math.abs(x-a)-w/2)<.29+m&&Math.abs(Math.abs(z-b)-d/2)<.29+m))return true;
+    if(tables.some(([a,b])=>near(x-a,z-b,1.39+m)))return true;
+    if(z>53&&hedges.some(([a,b,w,d])=>Math.abs(x-a)<w/2+.21+m&&Math.abs(z-b)<d/2+.21+m))return true;
+    if(palms.some(([a,b])=>near(x-a,z-b,.54+m)))return true;
+    return trees.some(([a,b,s])=>near(x-a,z-b,.31*s+.26+m))
 }
 function campusHeight(x,z){
     if(Math.hypot(x,z-20)<6.07)return .105;
     if(z> -11.55||Math.abs(x-6.4)>1.62)return 0;
     return .30*Math.min(1,(-11.55-z)/1.18)
 }
-const gridStride=256;
-
-// Cache a walkable grid from the doorway, then aim at the farthest visible
-// bend in the route. This keeps the compass useful behind the hedges too.
 let campusGrid,lastGuide;
+const gridStride=256;
+// Reserve a little extra room for turns, without changing physical colliders.
 function buildCampusGrid(){
     const grid=new Map(),queue=[];
     function visit(i,j,next){
         const key=i+gridStride*j;
         if(grid.has(key))return;
         const x=i*.4,z=j*.4;
-        if(outsideBlocked(x,z)){grid.set(key,null);return}
+        if(outsideBlocked(x,z,.105)){grid.set(key,null);return}
         const node={i,j,x,z,next,d:next?next.d+.4:.7};
         grid.set(key,node);queue.push(node)
     }
     visit(16,-43,null);
-    for(const cur of queue){
-        for(const s of [-1,1]){
-            visit(cur.i+s,cur.j,cur);
-            visit(cur.i,cur.j+s,cur)
-        }
+    for(const cur of queue)for(const s of [-1,1]){
+        visit(cur.i+s,cur.j,cur);
+        visit(cur.i,cur.j+s,cur)
     }
     return grid
 }
 function campusGuide(x,z){
-    if(lastGuide&&lastGuide.x===x&&lastGuide.z===z)return lastGuide.route;
-    const route=calculateGuide(x,z);
-    lastGuide={x,z,route};return route
-}
-function calculateGuide(x,z){
-    function visible(u,v){
-        const n=Math.ceil(Math.hypot(u-x,v-z)/.13);
-        for(let k=1;k<=n;k++)if(outsideBlocked(x+(u-x)*k/n,z+(v-z)*k/n))return false;
+    // Keep aiming at the same clear bend between route updates.
+    const last=lastGuide;
+    if(last&&Math.hypot(x-last.x,z-last.z)<.27&&Math.hypot(x-last.u,z-last.v)>.38)
+        return [Math.hypot(x-last.u,z-last.v)+last.d,Math.atan2(x-last.u,z-last.v)];
+    function visible(u,v,margin){
+        const n=Math.ceil(Math.hypot(u-x,v-z)/.12);
+        for(let k=1;k<=n;k++)if(outsideBlocked(x+(u-x)*k/n,z+(v-z)*k/n,margin))return false;
         return true
     }
-    const direct=[Math.hypot(x-schoolDoor.x,z-schoolDoor.z),Math.atan2(x-schoolDoor.x,z-schoolDoor.z)];
-    if(visible(schoolDoor.x,-17.2))return direct;
-    campusGrid??=buildCampusGrid();
-    const key=Math.round(x/.4)+gridStride*Math.round(z/.4);
-    let node=campusGrid.get(key);
-    if(!node)for(const k of [1,-1,-gridStride,gridStride,gridStride-1,1-gridStride,gridStride+1,-1-gridStride]){
-        node=campusGrid.get(key+k);if(node)break
+    function aim(u,v,d=0){
+        lastGuide={x,z,u,v,d};
+        return [Math.hypot(x-u,z-v)+d,Math.atan2(x-u,z-v)]
     }
-    if(!node)return direct;
-    while(node.next&&visible(node.next.x,node.next.z))node=node.next;
-    return [Math.hypot(x-node.x,z-node.z)+node.d,Math.atan2(x-node.x,z-node.z)]
+    if(visible(schoolDoor.x,-17.2,.08))return aim(schoolDoor.x,schoolDoor.z);
+    campusGrid??=buildCampusGrid();
+    const ix=Math.round(x/.4),iz=Math.round(z/.4);
+    let node,score=Infinity;
+    // Recover from a position right against a wall, including tight parking gaps.
+    for(let r=0;r<=4&&!node;r++)for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++){
+        const q=campusGrid.get(ix+i+gridStride*(iz+j));
+        if(!q)continue;
+        const cost=Math.hypot(q.x-x,q.z-z)+q.d;
+        if(cost<score&&visible(q.x,q.z,0)){node=q;score=cost}
+    }
+    if(!node)return aim(schoolDoor.x,schoolDoor.z);
+    // Probe in four-cell groups, then look for the last safe single step.
+    const margin=outsideBlocked(x,z,.08)?0:.08;
+    while(node.next){
+        let probe=node;
+        for(let i=0;i<4&&probe.next;i++)probe=probe.next;
+        if(visible(probe.x,probe.z,margin)){node=probe;continue}
+        while(node.next&&visible(node.next.x,node.next.z,margin))node=node.next;
+        break
+    }
+    return aim(node.x,node.z,node.d)
 }
 
 function buildCourtyard(T,root,cpu){
