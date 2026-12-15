@@ -204,6 +204,8 @@ function controls(ctx,api){
     }
     on(stick,'pointerdown',e=>{stick.setPointerCapture(e.pointerId);joystick(e)});
     on(stick,'pointermove',joystick);on(stick,'lostpointercapture',resetStick);
+    on(stick,'pointercancel',resetStick);
+    on(window,'orientationchange',clear);
     function sit(i){
         if(outside||i===seat)return;
         clear();

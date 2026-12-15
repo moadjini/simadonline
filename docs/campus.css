@@ -167,3 +167,99 @@ body.room.switching #canvas-container{opacity:.4}
 .beats button:hover,.beats button:focus{color:white;background:#006c65}
 #moves p{margin-bottom:0;font-size:14px}
 @media(max-width:400px){.room #tools button{width:clamp(29px,9.9vw,36px)}}
+
+/* Incoming messages stay separate from the conversation and gameplay hints. */
+body.room{--edge:max(12px,env(safe-area-inset-left),env(safe-area-inset-right));--top:max(10px,env(safe-area-inset-top));--feed-top:84px;-webkit-text-size-adjust:100%}
+.room .overlay{padding-inline:max(24px,var(--edge));padding-top:max(20px,var(--top))}
+.room #immersive{padding:0;width:42px;justify-content:center}
+.room #tools,.room .overlay,.room #stick,.room #prompt,.room #waypoint,.room #presenter{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.room button:not(#stick){touch-action:manipulation}
+#chatFeed{position:fixed;z-index:4;top:var(--feed-top);left:max(24px,var(--edge));width:min(330px,41vw);display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.chatPreview{pointer-events:auto;display:block;width:fit-content;min-width:0;text-align:left;font-size:14px;font-weight:500;line-height:1.35;padding:9px 13px;color:white;border-radius:12px;border:1px solid #ffffff32;background:#0a2132ed;box-shadow:0 3px 12px #051d3130;animation:chatFade 5s ease-out forwards}
+.chatPreview strong{display:block;color:#7af0cf;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chatPreview span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+@keyframes chatFade{0%,90%{opacity:1}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.chatPreview{animation:none}}
+#discussion[open]{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr) auto;gap:12px;position:fixed;inset:calc(var(--view-top,0px) + var(--view-height,100dvh)/2) 0 auto;margin:0 auto;transform:translateY(-50%);height:min(500px,calc(var(--view-height,100dvh) - 20px));max-height:none;max-width:calc(100vw - var(--edge)*2);padding:16px}
+#discussion>button{grid-column:2;grid-row:1;padding:6px 12px}
+#discussion h2{grid-area:1/1;margin:0;align-self:center;font-size:21px}
+#messages,#send{grid-column:1/-1}
+#messages{max-height:none;min-height:0;overscroll-behavior:contain;background:#f1f6f5;border-radius:12px;padding:10px}
+#messages:empty::before{content:"No messages yet";color:#4e656d}
+#messages p{background:white;margin:0 0 8px;padding:7px 12px;border-radius:10px;width:fit-content;max-width:92%;color:var(--ink)}
+#messages p.mine{margin-left:auto;background:#d8f3eb}
+#messages strong{display:block;font-size:14px;color:#00685e}
+#send button{color:white;background:var(--teal)}
+#discussion [role=alert]{grid-column:1/-1;margin:0}
+@media(max-width:930px){
+ body.room{--feed-top:128px}
+ #chatFeed{left:var(--edge);width:min(290px,62vw)}
+ .room .overlay{padding:var(--top) var(--edge)}
+ .room .right{gap:5px}
+ #waypoint,#presenter{top:calc(var(--top) + 58px)}
+ .room #stick{left:var(--edge)}
+ .room #prompt{right:var(--edge)}
+}
+@media(max-width:650px){
+ body.room{--feed-top:calc(var(--top) + 98px)}
+ #waypoint,#presenter{top:calc(var(--top) + 48px)}
+ .room #micLevel{top:calc(var(--top) + 98px);right:var(--edge);padding:5px 7px}
+ #level{width:44px}
+ .room .location{min-width:0}
+ .room #zone,.room #status{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+ .room #people{max-width:30vw}
+ .room #immersive{width:38px}
+ .room #stick{bottom:calc(80px + var(--safe))}
+ .room #prompt{max-width:calc(100vw - 145px);white-space:normal}
+ .room #tools{max-width:calc(100vw - 10px);flex-wrap:nowrap}
+ .room #tools button{flex-shrink:1;min-width:0;width:clamp(36px,11.5vw,44px);height:44px}
+ #tools #sit{width:auto;flex-shrink:0}
+ #chatFeed .chatPreview:nth-last-child(n+3){display:none}
+ .room #discussion{padding:12px}
+}
+@media(max-width:370px){.room #zone{display:none}.room .location{padding:0 7px}}
+@media(orientation:landscape) and (max-height:550px){
+ body.room{--top:max(6px,env(safe-area-inset-top));--safe:max(7px,env(safe-area-inset-bottom));--feed-top:calc(var(--top) + 48px)}
+ .room .overlay{padding:var(--top) var(--edge) 0}
+ .room .location,.room .right button{height:40px;gap:6px;padding:0 10px;font-size:14px;border-radius:13px}
+ .room .right{gap:6px}
+ .room #exit,.room #immersive{width:40px;padding:0}
+ .room .mark{font-size:14px;gap:6px}
+ .room .mark img{width:26px;height:26px}
+ .room #zone{font-size:14px;padding-left:8px}
+ .room #people svg{display:none}
+ .room #waypoint,.room #presenter{top:var(--top);max-width:calc(100% - 2*var(--edge) - 420px);font-size:14px;min-height:40px;padding:5px 12px;gap:7px}
+ .room #micLevel{top:var(--feed-top);right:var(--edge)}
+ .room #stick{left:calc(var(--edge) + 6px);bottom:calc(var(--safe) + 8px);width:clamp(84px,26dvh,108px);height:clamp(84px,26dvh,108px);padding:0}
+ .room #tools{bottom:var(--safe);padding:4px;gap:2px;border-radius:16px;flex-wrap:nowrap;max-width:calc(100vw - 2*var(--edge) - 214px)}
+ .room #tools button{width:clamp(36px,6vw,46px);height:44px;min-width:0;flex-shrink:1;border-radius:12px}
+ .room #tools #sit{width:auto;flex-shrink:0}
+ .room #prompt{left:auto;right:var(--edge);bottom:calc(64px + var(--safe));transform:none;min-height:46px;padding:8px 14px}
+ .room #notice{bottom:calc(120px + var(--safe));max-width:50vw}
+ .room #tips{display:none}
+ .room dialog:not(.wide){max-height:calc(100dvh - 18px);max-width:calc(100vw - var(--edge)*2);padding:14px}
+ .room #discussion[open]{padding:10px;gap:8px;max-height:none}
+ #discussion h2{font-size:18px}
+ #send>*{padding:7px 12px}
+ #chatFeed{left:var(--edge);width:min(310px,41vw)}
+ #chatFeed .chatPreview{padding:7px 11px}
+ #chatFeed .chatPreview:nth-last-child(n+3){display:none}
+ #chatFeed .chatPreview span{-webkit-line-clamp:1}
+}
+@media(orientation:landscape) and (max-height:550px) and (max-width:740px){
+ .room .mark{font-size:0;gap:0}
+ .room #people:before{display:none}
+ .room #people{max-width:90px;padding:0 6px}
+ .room #status{font-size:13px}
+ .room .right{gap:4px}
+ .room #waypoint,.room #presenter{max-width:calc(100vw - 2*var(--edge) - 370px);font-size:13px;gap:4px;padding-inline:7px}
+ .room #tools{max-width:calc(100vw - 2*var(--edge) - 125px);left:calc(50% + 48px)}
+}
+@media(orientation:landscape) and (max-height:320px){
+ #chatFeed .chatPreview:not(:last-child){display:none}
+}
+@media(max-width:500px) and (orientation:landscape){
+ .room #zone{display:none}
+ .room #waypoint,.room #presenter{left:calc(var(--edge) + 55px);transform:none;max-width:calc(100vw - 2*var(--edge) - 245px)}
+}
+@media(max-height:210px){#discussion[open]{gap:3px!important;padding:4px!important}#discussion h2{font-size:16px}#discussion>button{padding:2px 8px}}

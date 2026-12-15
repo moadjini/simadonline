@@ -52,7 +52,64 @@ function library(src){
         document.head.append(script);
     });
 }
-const openPanel=id=>{room?.unlock();if(id==='presentation')render();$(id).showModal()};
+const discussion=$('discussion'),historyList=$('messages'),chatFeed=$('chatFeed');
+function chatLine(sender,message,mine){
+    const line=node('p','');
+    line.append(node('strong',mine?'You':sender),document.createTextNode(' '+message));
+    if(mine)line.classList.add('mine');
+    return line
+}
+function previewChat(sender,message){
+    if(discussion.open)return;
+    $('chat').classList.add('unread');
+    if(document.hidden)return;
+    const preview=node('button','',()=>openPanel('discussion'));
+    preview.className='chatPreview';
+    preview.append(node('strong',sender),node('span',message));
+    chatFeed.append(preview);
+    while(chatFeed.children.length>3)chatFeed.firstChild.remove();
+    setTimeout(()=>preview.remove(),5000)
+}
+function appendChat(sender,message,mine,notify){
+    const follow=mine||!discussion.open||historyList.scrollHeight-historyList.scrollTop-historyList.clientHeight<32;
+    historyList.append(chatLine(sender,message,mine));
+    while(historyList.children.length>60)historyList.firstChild.remove();
+    if(follow)historyList.scrollTop=historyList.scrollHeight;
+    if(notify&&!mine)previewChat(sender,message)
+}
+// Lecture refreshes return the most recent 60 messages, newest first.
+let lastLectureIds=null;
+function lectureChat(rows,names){
+    const ids=new Set(rows.map(row=>row.id));
+    if(lastLectureIds&&ids.size===lastLectureIds.size&&rows.every(row=>lastLectureIds.has(row.id)))return;
+    const follow=!discussion.open||historyList.scrollHeight-historyList.scrollTop-historyList.clientHeight<32;
+    historyList.replaceChildren(...rows.reverse().map(row=>{
+        const sender=names.get(row.user_id)||'Member',mine=row.user_id===profile.id;
+        if(lastLectureIds&&!lastLectureIds.has(row.id)&&!mine)previewChat(sender,row.message);
+        return chatLine(sender,row.message,mine)
+    }));
+    lastLectureIds=ids;
+    if(follow)historyList.scrollTop=historyList.scrollHeight
+}
+function fitChat(){
+    if(!discussion.open)return;
+    const viewport=window.visualViewport;
+    discussion.style.setProperty('--view-height',(viewport?.height||innerHeight)+'px');
+    discussion.style.setProperty('--view-top',(viewport?.offsetTop||0)+'px')
+}
+window.visualViewport?.addEventListener('resize',fitChat);
+window.visualViewport?.addEventListener('scroll',fitChat);
+const openPanel=id=>{
+    room?.unlock();
+    if(id==='presentation')render();
+    $(id).showModal();
+    if(id==='discussion'){
+        chatFeed.replaceChildren();
+        $('chat').classList.remove('unread');
+        fitChat();
+        historyList.scrollTop=historyList.scrollHeight
+    }
+};
 for(const d of document.querySelectorAll('dialog')){
     if(d.id==='presentation'){d.querySelector('button').onclick=()=>d.close();continue}
     d.firstElementChild.onclick=()=>d.close();
@@ -201,6 +258,24 @@ icon('hand','M7 13V5.5a1.6 1.6 0 0 1 3.2 0V11 3.3a1.6 1.6 0 0 1 3.2 0V11 4.5a1.6
 icon('show','M4 4h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM8 21h8M12 18v3');
 icon('settings','M9 4l.7-2h4.6l.7 2 2 1 2.1-.3 2.2 4-1.5 1.8v3l1.5 1.8-2.2 4L17 19l-2 1-.7 2H9.7L9 20l-2-1-2.1.3-2.2-4 1.5-1.8v-3L2.7 8.7l2.2-4L7 5Z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0');
 icon('exit','M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5');
+const touchControls=matchMedia('(any-pointer:coarse)');
+function updateTouchControls(){
+    const touch=touchControls.matches||navigator.maxTouchPoints>0;
+    $('stick').hidden=!touch||$('canvas-container').hidden;
+    $('immersive').hidden=!touch||!document.fullscreenEnabled;
+    const full=document.fullscreenElement===document.documentElement;
+    label('immersive',full?'Exit full screen':'Enter full screen');
+    $('immersive').replaceChildren();
+    icon('immersive',full?'M9 3v6H3m12-6v6h6M9 21v-6H3m12 6v-6h6':'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6')
+}
+$('immersive').onclick=async()=>{
+    try{
+        if(document.fullscreenElement)await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen({navigationUI:'hide'})
+    }catch{notice('Full screen is unavailable in this browser.')}
+};
+document.addEventListener('fullscreenchange',updateTouchControls);
+touchControls.addEventListener?.('change',updateTouchControls);
 function label(id,s){
     $(id).title=s;$(id).setAttribute('aria-label',s)
 }
@@ -226,7 +301,7 @@ function graphics(error){
     const level=Number($('quality').value),lite=level<0;
     $('world').hidden=!lite;
     $('canvas-container').hidden=lite;
-    $('stick').hidden=lite||!matchMedia('(any-pointer:coarse)').matches;
+    updateTouchControls();
     $('camera').hidden=$('aim').hidden=lite;
     $('sit').hidden=!lite;
     $('tips').hidden=lite||seat!==null;
@@ -302,7 +377,7 @@ async function refresh(){
     const [s,people,messages]=await Promise.all([
         read(db.from('sessions').select('*').eq('id',sid).single()),
         read(db.from('e3_presence').select('*').eq('session_id',sid)),
-        read(db.from('chat_messages').select('user_id,message').eq('session_id',sid).order('created_at',{ascending:false}).limit(60))
+        read(db.from('chat_messages').select('id,user_id,message').eq('session_id',sid).order('created_at',{ascending:false}).limit(60))
     ]);
     if(next!==version)return;
     if(s.status!=='active'){stopVoice();location.replace('dashboard.html');return}
@@ -329,8 +404,7 @@ async function refresh(){
     room?.sync(rosterModels());
     syncVoice();mixVoice();
     const names=new Map(people.map(p=>[p.user_id,p.name]));
-    $('messages').replaceChildren(...messages.reverse().map(m=>node('p',(names.get(m.user_id)||'Member')+' · '+m.message)));
-    $('messages').scrollTop=$('messages').scrollHeight;
+    lectureChat(messages,names);
     render();
 }
 async function connect(){

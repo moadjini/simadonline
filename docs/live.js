@@ -24,16 +24,13 @@ const campusLive=(()=>{
    if(!room)return;
    for(const [id,p] of poses)if(p.outside===inCourtyard)room.move(id,p.x,p.z,p.r)
  }
+ let historyLoaded=false;
  function receive(e){
     if(e.seq<=cursor)return;
     cursor=e.seq;
     const person=online.find(p=>p.user_id===e.sender);
     if(e.kind==='chat'){
-      const list=$('messages');
-      list.append(node('p',(person?.name||'Visitor')+' · '+e.body));
-      if(list.children.length>60)list.firstChild.remove();
-      list.scrollTop=list.scrollHeight;
-      if(person&&e.sender!==profile.id&&!$('discussion').open)$('chat').classList.add('unread')
+      appendChat(person?.name||'Visitor',e.body,e.sender===profile.id,historyLoaded)
     }else if(person){
       const payload=JSON.parse(e.body);
       if(e.kind==='ice')receiveIce(e.sender,payload);
@@ -78,7 +75,8 @@ const campusLive=(()=>{
       if(Boolean(p.inside)!==inCourtyard&&(!old||old.x!==x||old.z!==z||old.r!==r||old.outside!==inCourtyard))
         room?.move(p.user_id,x,z,r)
     }
-    mixVoice();events.forEach(receive)
+    mixVoice();events.forEach(receive);
+    historyLoaded=true
  }
  const coords=p=>[p.x,p.z,p.yaw+Math.PI,danceMode].map(x=>+x.toFixed(3));
  const identity=()=>({name:profile.display_name,color:$('shirt').value,...ownLook(),inside:!inCourtyard});
@@ -178,7 +176,7 @@ const campusLive=(()=>{
     $('list').querySelector('h2').textContent='Shared campus';
     $('shareLabel').lastChild.textContent=' Share this photo with everyone on the public campus';
     $('finish').hidden=true;
-    $('chat').addEventListener('click',()=>$('chat').classList.remove('unread'));
+
     await send('join',identity());
     spawn=spawnPoint(!inCourtyard,online);
     if(lastPose!==JSON.stringify(coords(spawn)))await send('sync');
