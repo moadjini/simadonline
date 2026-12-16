@@ -38,15 +38,22 @@ For an isolated six-speaker test use `?crowd=6&blocked&lag=300&budget=100&interr
 
 ## GitHub Pages
 
-GitHub Pages serves the root of `gh-pages`. To publish a frontend update, copy the contents of `main`’s `docs/` directory to the root of `gh-pages` and retain `.nojekyll`. Changes to `main` alone do not update the live site. The homepage renders the 3D campus, and the private tour runs directly on GitHub Pages. Multiplayer, ChatGPT sign-in and assigned lectures open on the live SIMAD site so players share one server. The destination is set in `docs/hosting.js` for github.io hosts.
+Pages redirects campus links to the production domain. Only Vercel can serve the authentication routes in this build.
 
-## Vercel
+## Vercel sign-in
 
-Import `main` with the repository root as the project directory. `vercel.json` checks the static entry points and serves `docs/`. The normal `npm run build` packages the separate multiplayer worker for local testing and server deployments.
+Keep the repository root as the project directory and keep the domain on Vercel. The production callback is `https://simad.sominvo.com/api/auth`. Register it exactly in an approved [OpenAI website client](https://developers.openai.com/siwc/request-client-id). Configure server environment variables in Vercel before merging.
 
-On `simad.sominvo.com` and `*.vercel.app`, the campus, student login, dashboard and lecture pages stay on the current domain. Vercel routes `POST /live` to `api/live.js`, which relays public multiplayer messages and screen images to the shared worker. The relay forwards only the visit ID, content type, message body and optional slide filename.
+- `OPENAI_CLIENT_ID` is the approved website client ID. A regular API key or a Sites project ID cannot be used here.
+- `OPENAI_CLIENT_SECRET` is required only for confidential clients.
+- `SIMAD_SESSION_SECRET` must be an independent random secret with at least 32 bytes of entropy. Rotate it to invalidate all campus sessions.
+- `SUPABASE_SECRET_KEY` is a server-only Supabase secret key for the project in `lib/student.js`. Never place it in `docs/`, a public variable or a commit.
 
-Supabase student sessions and local avatar preferences belong to the domain where they were saved. Optional ChatGPT sign-in opens a separate tab on the original site. Its authenticated profile is available only in that tab's origin. Register additional domains in `docs/hosting.js` and the routing checks in `scripts/check.mjs`.
+The sign-in page uses the current tab. The API checks state, PKCE, ID token signature and claims, including verified email. The campus expects the existing Supabase sign-up trigger to create a student in `public.profiles` with default settings. Verify the trigger and permissions in the target project first. The OpenAI identity digest is stored in admin-controlled Auth metadata. Existing verified accounts keep their role. Changes of email and identity conflicts require manual review. Players receive an eight-hour campus cookie. The assigned lecture dashboard still requires a separate academic account session. Sign out of each session on shared devices.
+
+The Vercel relay validates the campus cookie before forwarding a pseudonymous per-tab ID and game data to the multiplayer worker. It keeps the browser on the custom domain. It does not change access on the independent legacy worker. Before claiming a private shared world, also restrict that worker to authenticated relay traffic or isolate the production room. Never forward account cookies or tokens.
+
+Run `npm run build && npm test` with Node 24. Tests simulate the identity provider and Supabase. On deployment, check a new and returning account, one student profile per account, an existing staff role, refused consent, expired sessions, sign-out, direct room URLs, and two-player voice. Do not promote an unconfigured build. The preview hostname intentionally cannot start a production OAuth flow.
 
 ## Full server deployment
 

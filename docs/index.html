@@ -1,30 +1,49 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<script src="hosting.js?v=4ae4561f07"></script>
-<title>Online SIMAD · Virtual campus</title>
-<link rel="stylesheet" href="campus.css">
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Sign in · SIMAD Online</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8faf7;color:#112e32;font:16px/1.55 system-ui,sans-serif}
+main{min-height:100svh;display:grid;grid-template-columns:1fr 1.12fr}
+section{display:flex;flex-direction:column;padding:clamp(24px,5vw,88px);justify-content:center}
+header{display:flex;align-items:center;gap:13px;font-size:18px;letter-spacing:.02em;font-weight:800}
+header span{color:#087665;font-weight:500}
+article{width:100%;max-width:400px;margin:auto}
+h1{font-size:clamp(39px,4vw,63px);line-height:1.06;letter-spacing:-.052em;margin:44px 0 17px}
+p{color:#50686b;margin:0 0 28px}
+a{display:flex;align-items:center;justify-content:center;gap:12px;padding:16px 12px;background:#103e38;color:white;text-decoration:none;border-radius:14px;font-weight:640}
+a[aria-disabled]{opacity:.66}#status:not(:empty){margin-top:12px;font-size:14px;color:#994726}a:hover{background:#07685b}a:focus-visible{outline:3px solid #d38930;outline-offset:4px}
+small{display:block;font-size:13px;color:#516765;margin:20px 0 40px}
+footer{font-size:13px;color:#52706c}
+figure{position:relative;overflow:hidden;background:linear-gradient(#9fcee6,#fbe1b0 58%,#2d6353);margin:18px;border-radius:26px;min-height:380px}
+#preview,canvas{position:absolute;inset:0;width:100%;height:100%}
+figcaption{position:absolute;bottom:0;left:0;right:0;padding:75px 32px 32px;background:linear-gradient(transparent,#082825db);color:white;pointer-events:none}
+figcaption b{font-size:22px;display:block}
+@media(max-width:770px){main{display:flex;flex-direction:column}figure{order:-1;min-height:0;height:28svh;margin:12px 12px 0;border-radius:18px}figcaption{padding:52px 20px 16px;font-size:13px}figcaption b{font-size:16px}section{flex:1;padding:26px}h1{margin-top:27px}header img{width:44px;height:44px}small{margin-bottom:24px}}
+</style>
+</head>
 <body>
-<header><a class="brand" href="index.html">SIMAD <small>ONLINE</small></a><a href="#guide">How it works</a><a href="login.html">Student login</a><a id="campusAccount" hidden></a></header>
 <main>
-<section class="hero">
-<div><small>VIRTUAL CAMPUS &nbsp; / &nbsp; MOGADISHU</small>
-<h1>Your university.<br><em>Beyond physical boundaries.</em></h1>
-<p>Meet by the SIMAD monument and follow the palm-lined path to Classroom E-3. Your display name and avatar are visible to everyone on campus.</p>
-<a class="primary" href="room.html?live">Join multiplayer campus</a>
-<p><a href="dashboard.html">My lectures</a></p></div>
-<figure><div id="preview"></div><figcaption>01 &nbsp; / &nbsp; Main campus <span>Concept model</span></figcaption></figure>
+<section>
+<header><img src="/simad.png" width="54" height="54" alt="">SIMAD <span>Online</span></header>
+<article>
+<h1>Welcome to<br>campus.</h1>
+<p>Sign in to meet classmates and join a lecture in Classroom E-3.</p>
+<a id="signIn" aria-disabled="true">Sign in with ChatGPT <span aria-hidden="true">→</span></a>
+<div id="status" role="status">Checking sign-in…</div>
+<small>SIMAD Online stores your name and email in its student database when you sign in. Classmates see your campus nickname. Your email stays private.</small>
+</article>
+<footer>SIMAD University · Mogadishu, Somalia</footer>
 </section>
-<section id="guide"><article><small>01 / EXPLORE</small><h2>Explore together</h2>Check the online count to see who’s in the courtyard or E-3. Meet at the <a href="room.html?live&amp;meet=gardens">gardens</a> or the <a href="room.html?live&amp;meet=accountancy">Faculty of Accountancy</a>. Drag to look, walk with WASD, hold Shift to run and press E to interact.</article>
-<article><small>02 / CONNECT</small><h2>Join your class</h2>Sign in for private, assigned lectures. These are separate from the public campus. Follow the shared screen, raise your hand or send a message. Voice requires microphone permission.</article>
-<article><small>03 / ACCESS</small><h2>Choose your view</h2>Try <a href="room.html?live&cpu">Compatibility 3D</a> if your screen stays blank, or open the keyboard-friendly <a href="room.html?live&lite">low-bandwidth classroom</a>. To visit alone, take a <a href="room.html?guest">private tour</a>.</article></section>
+<figure><div id="preview" aria-hidden="true"></div><figcaption><b>Main campus</b>Virtual campus preview</figcaption></figure>
 </main>
-<script src="account.js?v=812afe5108"></script><script src="crest.js"></script><script src="vendor/three.min.js"></script>
-<script src="layout.js"></script>
-<script src="art.js"></script>
-<script src="architecture.js"></script>
-<script src="avatars.js"></script>
-<script src="courtyard.js?v=d2521e74ec"></script><script src="software.js?v=b99c1643b3"></script>
-<script src="scene.js"></script>
-<script>try{E3Scene.preview(document.getElementById("preview"))}catch(e){console.warn(e);document.getElementById("preview").textContent="Preview unavailable. Enter the classroom for diagnostics."}</script></body></html>
-
-
+<script src="hosting.js"></script><script src="signin.js"></script>
+<script src="crest.js"></script><script src="/vendor/three.min.js"></script>
+<script src="/layout.js"></script><script src="/art.js"></script><script src="/architecture.js"></script>
+<script src="/avatars.js"></script><script src="/courtyard.js"></script><script src="/software.js"></script>
+<script src="/scene.js"></script>
+<script>try{E3Scene.preview(document.getElementById('preview'))}catch{document.querySelector('figure').hidden=true}</script>
+</body></html>

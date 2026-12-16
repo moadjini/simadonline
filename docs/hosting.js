@@ -1,26 +1,24 @@
-// Vercel handles /live locally. Only GitHub Pages needs page-level redirects.
-(() => {
-    const host = location.hostname;
-    const pages = host.endsWith('.github.io');
-    if (!pages && host !== 'simad.sominvo.com' && !host.endsWith('.vercel.app')) return;
-    window.simadAuthOrigin = 'https://simad-online.muad-mohamed-4473.chatgpt.site';
-    if (!pages) return;
-    const origin = 'https://simad.sominvo.com';
-    window.simadLiveOrigin = origin;
-    const page = location.pathname.split('/').pop();
-    const params = new URLSearchParams(location.search);
-    const needsServer = page === 'login.html' || page === 'dashboard.html' ||
-        (page === 'room.html' && (!params.has('guest') || params.has('session')));
-    if (needsServer) {
-        location.replace(origin + '/' + page + location.search + location.hash);
+// GitHub Pages has no API. All production sign-in happens on the Vercel domain.
+(()=>{
+    const local=['localhost','127.0.0.1','[::1]'].includes(location.hostname)||location.protocol==='file:';
+    if(local){window.campusAccess=Promise.resolve({local:true});return}
+    const page=location.pathname.split('/').pop();
+    if(location.hostname.endsWith('.github.io')){
+        window.campusAccess=Promise.resolve(null);
+        location.replace('https://simad.sominvo.com/'+(['room.html','login.html','dashboard.html','guide.html'].includes(page)?page:'')+location.search);
         return;
     }
-    document.addEventListener('DOMContentLoaded', () => {
-        for (const a of document.querySelectorAll('a[href]')) {
-            const path = a.getAttribute('href');
-            if (/^(login|dashboard)\.html$|^room\.html\?live(?:&|$)/.test(path)) {
-                a.href = origin + '/' + path;
-            }
+    const next=page==='room.html'?'/room.html'+location.search:
+       ({'dashboard.html':'lectures','login.html':'student','guide.html':'guide'})[page];
+    const home=!page||page==='index.html';
+    window.campusAccess=fetch('/api/auth?status',{cache:'no-store'}).then(async res=>{
+        if(!res.ok)throw Error('Sign-in check failed');
+        return res.json();
+    }).catch(()=>({unavailable:true})).then(data=>{
+        if(!home&&!data.signedIn){
+            location.replace('/?next='+encodeURIComponent(next||''));
+            return null;
         }
+        return data;
     });
 })();

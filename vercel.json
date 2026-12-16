@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "buildCommand": "node --check api/live.js && node --check docs/hosting.js && test -f docs/index.html && test -f docs/room.html",
+  "buildCommand": "node --check api/auth.js && node --check api/live.js && node --check docs/hosting.js && test -f docs/index.html && test -f docs/room.html",
   "outputDirectory": "docs",
   "rewrites": [
     { "source": "/live", "destination": "/api/live" }

@@ -1,11 +1,13 @@
 // The server identifies tabs by random visit secrets. Login tokens stay with Supabase.
 const campusLive=(()=>{
  const key=crypto.randomUUID?.()||'offline',headers={'X-Visit':key,'Content-Type':'application/json'};
+ let lookKey='simad-public-look';
  const pending=[],photos=new Map();
  let finished=false,waiting=false,clock,cursor=0,lastPose='',lastPulse=0,lastReply=0,rosterKey='',boardKey='',chain=Promise.resolve();
  async function request(args,path='',bytes=null){
     const res=await fetch('/live'+path,{method:'POST',headers:bytes?{'X-Visit':key,'Content-Type':'image/jpeg'}:headers,
      body:bytes||JSON.stringify(args),signal:AbortSignal.timeout(bytes?25000:9000)});
+    if(res.status===401){location.replace('/');throw Error('Sign in again.')}
     if(!res.ok)throw Error((await res.json().catch(()=>null))?.error||'Unable to reach the shared campus.');
     return res.headers.get('Content-Type')?.startsWith('image/')?res.blob():res.json()
  }
@@ -171,30 +173,17 @@ const campusLive=(()=>{
     if(finished)return;finished=true;clearTimeout(clock);
     fetch('/live',{method:'POST',headers,body:'{"op":"leave"}',keepalive:true}).catch(()=>{})
  }
- async function knownName(){
-    const name=sessionStorage.getItem('simad-campus-name');
-    if(name)return name;
-    const project=new URL(campusConfig.url).hostname.split('.')[0];
-    if(!localStorage.getItem('sb-'+project+'-auth-token'))return;
-    await library('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2');
-    const client=supabase.createClient(campusConfig.url,campusConfig.key);
-    const {data:{user}}=await client.auth.getUser();
-    if(!user)return;
-    const found=await read(client.from('profiles').select('display_name').eq('id',user.id).single());
-    return found.display_name
- }
  async function start(){
-    let name,local;
+    const access=await window.campusAccess;
+    if(access.account)lookKey+='-'+access.account;
+    let local;
     const account=await request({op:'profile'});
     signedCampus=account.signedIn;
-    $('accountBar').hidden=false;
-    $('accountState').textContent=signedCampus?'ChatGPT connected':'Guest profile';
-    accountLink(signedCampus);
-    try{
-       local=signedCampus?account.saved:JSON.parse(localStorage.getItem('simad-public-look')||'null');
-       if(!signedCampus&&!local?.name)name=await Promise.race([knownName(),new Promise(done=>setTimeout(done,3500))])
-    }catch{}
-    profile.display_name=(local?.name||name||'Visitor '+key.slice(0,4).toUpperCase()).slice(0,36);
+    $('accountBar').hidden=!access.signedIn;
+    $('accountState').textContent=access.signedIn?'ChatGPT connected':'Local preview';
+    if(access.signedIn)accountLink();
+    try{local=signedCampus?account.saved:JSON.parse(localStorage.getItem(lookKey)||'null')}catch{}
+    profile.display_name=(local?.name||'Student '+key.slice(0,4).toUpperCase()).slice(0,36);
     if(local){
        if(signedCampus)localFace=savedPortrait=local.portrait||'';
        currentLook.gender=avatarGender(local.gender);currentLook.style=local.style;currentLook.skin=local.skin;$('shirt').value=local.color}
@@ -219,9 +208,9 @@ const campusLive=(()=>{
      await send('look',arg);
      if(signedCampus)return;
      try{
-       const signed=sessionStorage.getItem('simad-campus-name');
-       localStorage.setItem('simad-public-look',JSON.stringify({gender:arg.gender,style:arg.style,skin:arg.skin,color:arg.color,name:arg.name}));
-       if(signed)sessionStorage.setItem('simad-campus-name',arg.name)
+
+       localStorage.setItem(lookKey,JSON.stringify({gender:arg.gender,style:arg.style,skin:arg.skin,color:arg.color,name:arg.name}));
+
      }catch{}
    }
  }
