@@ -38,15 +38,20 @@ For an isolated six-speaker test use `?crowd=6&blocked&lag=300&budget=100&interr
 
 ## GitHub Pages
 
-GitHub Pages serves the root of `gh-pages`. To publish a frontend update, copy the contents of `main`’s `docs/` directory to the root of `gh-pages` and retain `.nojekyll`. Changes to `main` alone do not update the live site. The homepage renders the 3D campus, and the private tour runs directly on GitHub Pages. Multiplayer, ChatGPT sign-in and assigned lectures open on the live SIMAD site so players share one server. The destination is set in `docs/hosting.js` for github.io hosts.
+Pages forwards campus links to the Vercel domain. A static host alone cannot run the authenticated multiplayer relay.
 
-## Vercel
+## Google sign-in
 
-Import `main` with the repository root as the project directory. `vercel.json` checks the static entry points and serves `docs/`. The normal `npm run build` packages the separate multiplayer worker for local testing and server deployments.
+The campus, profile and assigned lectures use one Supabase session. The app has no password registration, login or recovery form. No Google secret, OpenAI credential or Supabase admin key belongs in the repository or the Vercel app.
 
-On `simad.sominvo.com` and `*.vercel.app`, the campus, student login, dashboard and lecture pages stay on the current domain. Vercel routes `POST /live` to `api/live.js`, which relays public multiplayer messages and screen images to the shared worker. The relay forwards only the visit ID, content type, message body and optional slide filename.
+1. Create a Web application in [Google Cloud Clients](https://console.cloud.google.com/auth/clients). Use `https://simad.sominvo.com` as the JavaScript origin and `https://simad.sominvo.com/api/google` as the exact authorized redirect URI. Keep the existing Supabase callback for any other clients.
+2. Enable Google under [Supabase Auth providers](https://supabase.com/dashboard/project/oogoaeyvhnlrplburbqz/auth/providers). Enter the Google client ID and secret there. Use the email and profile scopes, save and confirm the provider is enabled.
+3. In [URL configuration](https://supabase.com/dashboard/project/oogoaeyvhnlrplburbqz/auth/url-configuration) allow `https://simad.sominvo.com/` and set it as the Site URL. Ensure Google allows the desired audience. In testing mode, add test users.
+4. Check that the existing auth.users insert trigger creates a student profile and settings. Returning accounts retain their role. Test a student and the existing administrator through Google before disabling the Email provider in Supabase. Disabling a provider affects other apps using this project. Keep all existing users and profiles.
 
-Supabase student sessions and local avatar preferences belong to the domain where they were saved. Optional ChatGPT sign-in opens a separate tab on the original site. Its authenticated profile is available only in that tab's origin. Register additional domains in `docs/hosting.js` and the routing checks in `scripts/check.mjs`.
+The Google Identity Services button uses same-tab redirect mode, posting to the SIMAD domain. The callback checks Google's double-submit CSRF token. A one-time nonce in the initiating tab binds the Google ID token to that sign-in. Supabase verifies the token with signInWithIdToken. Keep nonce checks enabled. Only the public Google client ID appears in docs/signin.js. Set the app name and logo in the Google Auth Platform branding console. Supabase Auth validates the user and the Vercel relay checks the Google identity and OAuth authentication method before accepting multiplayer traffic. The relay caches successful checks for up to 30 seconds, bounded by token expiry. Only a pseudonymous tab ID and game data reach the separate worker. Its independent access policy is unchanged. Restrict that worker separately before treating the entire shared world as private.
+
+Run `npm run build && npm test` with Node 24. The automated checks simulate provider responses. Verify sign-in, returning accounts, rejected consent, expired sessions, sign-out, direct room URLs, classroom permissions and two-player voice on the configured domain. Preview URLs redirect to the production domain so the PKCE verifier stays on the original host.
 
 ## Full server deployment
 
@@ -54,4 +59,4 @@ The public campus needs the server in `worker/index.js` and a D1 database bound 
 
 The original deployment uses ChatGPT Sites for authenticated profile storage. A different host must authenticate users and strip client-supplied identity headers before forwarding requests to the worker. Configure the hosting manifest for your own project.
 
-Assigned lectures use Supabase separately. Review the SQL in `supabase/migrations/` against a fresh project, replace the browser publishable settings in `docs/config.js` with your own, and test access control in an isolated database. Never place server keys in browser code. No live database contents, accounts or original campus recordings are included.
+Assigned lectures and the campus share Supabase Auth. Review the SQL in `supabase/migrations/` against a fresh project, replace the browser publishable settings in `docs/config.js` with your own, and test access control in an isolated database. Never place server keys in browser code. No live database contents, accounts or original campus recordings are included.

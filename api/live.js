@@ -1,3 +1,4 @@
+import {read,sha} from '../lib/session.js';
 // Vercel serves the campus UI. Only public multiplayer posts cross origins.
 // Do not forward cookies, account identity, authorization or client host headers.
 const endpoint = 'https://simad-online.muad-mohamed-4473.chatgpt.site/live';
@@ -9,8 +10,16 @@ export default {
         if (request.method !== 'POST') return fail(405, 'POST required.');
         const site = request.headers.get('sec-fetch-site');
         if (site && site !== 'same-origin') return fail(403, 'Use the campus link.');
+        let player;
+        try{player=await read(request)}
+        catch{return fail(503,'Cannot check your account. Please retry.')}
+        if(!player)return fail(401,'Sign in with Google first.');
         const visit = request.headers.get('x-visit');
         if (!/^[a-f0-9-]{36}$/.test(visit || '')) return fail(401, 'Invalid visit.');
+        // Namespace the per-tab secret by the authenticated account. Neither
+        // the Supabase token nor any profile information leaves this domain.
+        const hash=Buffer.from(sha(JSON.stringify([player.account,visit])),'base64url').toString('hex');
+        const tab=[hash.slice(0,8),hash.slice(8,12),hash.slice(12,16),hash.slice(16,20),hash.slice(20,32)].join('-');
         const url = new URL(endpoint);
         const page = new URL(request.url).searchParams.get('page');
         if (page !== null) {
@@ -25,7 +34,7 @@ export default {
             if (body.byteLength > limit) return fail(413, 'Upload too large.');
             const result = await fetch(url, {
                 method: 'POST', body, redirect: 'error', signal: AbortSignal.timeout(8000),
-                headers: { 'X-Visit': visit, 'Content-Type': image ? 'image/jpeg' : 'application/json' }
+                headers: { 'X-Visit': tab, 'Content-Type': image ? 'image/jpeg' : 'application/json' }
             });
             const type = result.headers.get('content-type')?.split(';')[0];
             if (type !== 'application/json' && !(page && type === 'image/jpeg')) {

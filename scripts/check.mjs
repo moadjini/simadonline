@@ -41,50 +41,35 @@ console.log('PASS independent visitors, movement, chat, zone separation, seat lo
 // agree, even for players arriving at opposite ends of the new campus.
 const {readFileSync}=await import('node:fs');
 const {runInNewContext}=await import('node:vm');
-// Direct links and homepage links on Vercel must keep the domain in the address bar.
-const hosting=readFileSync('docs/hosting.js','utf8');
+await import('./login-test.mjs');
 const shared='https://simad-online.muad-mohamed-4473.chatgpt.site';
-function route(url){
-    const location=new URL(url),window={};
-    let redirect;
-    location.replace=to=>{redirect=to};
-    const links=['room.html?live','room.html?guest','login.html','dashboard.html'].map(href=>({href,getAttribute:()=>href}));
-    const document={addEventListener:(event,fn)=>fn(),querySelectorAll:()=>links};
-    runInNewContext(hosting,{location,window,document,URLSearchParams});
-    return {redirect,links,origin:window.simadLiveOrigin,auth:window.simadAuthOrigin}
-}
 const custom='https://simad.sominvo.com';
-const githubPages='https://moadjini.github.io/simadonline';
-for(const base of [custom,'https://simadonline-cymw.vercel.app',shared,'http://localhost:5173']){
-    for(const page of ['room.html?live','room.html?live&meet=gate#cpu','room.html?session=demo','login.html','dashboard.html']){
-        assert.equal(route(base+'/'+page).redirect,undefined);
-        assert.equal(route(githubPages+'/'+page).redirect,custom+'/'+page);
-    }
-    const home=route(base+'/');
-    assert.equal(home.origin,undefined);
-    assert.equal(home.links[0].href,'room.html?live');
-    assert.equal(home.links[1].href,'room.html?guest');
-}
-assert.equal(route(custom+'/').auth,shared);
-assert.equal(route(githubPages+'/room.html?guest').redirect,undefined);
-assert.equal(route(githubPages+'/').links[0].href,custom+'/room.html?live');
+const signed='header.'+Buffer.from(JSON.stringify({
+    iss:campusConfig.url+'/auth/v1',aud:'authenticated',sub:'first',exp:Math.floor(Date.now()/1000)+600,
+    amr:[{method:'oauth'}]
+})).toString('base64url')+'.test';
 const config=JSON.parse(readFileSync('vercel.json','utf8'));
 assert(config.rewrites.some(r=>r.source==='/live'&&r.destination==='/api/live'));
 const proxy=(await import('../api/live.js')).default;
 const realFetch=globalThis.fetch;
 try{
     const visit=crypto.randomUUID(),slide=crypto.randomUUID()+'.jpg';
-    const headers={'X-Visit':visit,'Cookie':'ignore=me','Authorization':'Bearer test',
+    const headers={'X-Visit':visit,'Cookie':'private','Authorization':'Bearer '+signed,
         'oai-authenticated-user-id':'ignore-me','sec-fetch-site':'same-origin','Content-Type':'application/json'};
     let calls=0;
     globalThis.fetch=async(url,options)=>{
+        if(url===campusConfig.url+'/auth/v1/user'){
+            return options.headers.Authorization==='Bearer '+signed
+                ? Response.json({id:'first',identities:[{provider:'google'}]})
+                : Response.json({},{status:401});
+        }
         calls++;
         assert.equal(url.origin,shared);
         assert.equal(url.pathname,'/live');
         assert.equal(options.redirect,'error');
         const req=new Request(url,options);
         assert.deepEqual([...req.headers.keys()].sort(),['content-type','x-visit']);
-        assert.equal(req.headers.get('X-Visit'),visit);
+        assert.notEqual(req.headers.get('X-Visit'),visit);
         if(url.search){
             assert.equal(url.search,'?page='+slide);
             assert.equal(req.headers.get('content-type'),'image/jpeg');
@@ -95,6 +80,8 @@ try{
     const send=(body,query='',extra={})=>proxy.fetch(new Request(custom+'/live'+query,{method:'POST',headers:{...headers,...extra},body}));
     assert.equal((await send('{}','',{'sec-fetch-site':'cross-site'})).status,403);
     assert.equal((await send('{}','',{'X-Visit':''})).status,401);
+    assert.equal((await send('{}','',{'Authorization':''})).status,401);
+    assert.equal((await send('{}','?page='+slide,{'Authorization':'Bearer '+signed+'x'})).status,401);
     assert.equal(calls,0);
     assert.equal((await (await send('{"op":"profile"}')).json()).signedIn,false);
     const joined=await send(JSON.stringify({op:'join',arg:{name:'Campus routing test'}}));

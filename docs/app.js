@@ -411,7 +411,6 @@ async function refresh(){
 }
 async function connect(){
     if(!sid){location.replace('dashboard.html');return}
-    await library('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2');
     ({db,profile}=await account());
     loadAppearance();
     const s=await read(db.from('sessions').select('*').eq('id',sid).single());
@@ -453,7 +452,7 @@ async function connect(){
 $('exit').onclick=async()=>{
     stopVoice();
     if(live)campusLive.leave();else if(db)await action(db,sid,'leave').catch(()=>{});
-    location.href=(guest||live)?'index.html':'dashboard.html';
+    location.href=(guest||live)?'guide.html':'dashboard.html';
 };
 
 $('sit').onclick=sit;
@@ -484,11 +483,14 @@ $('send').onsubmit=async e=>{
 for(const [button,panel] of Object.entries({show:'presentation',settings:'preferences',chat:'discussion',people:'list'}))
     $(button).onclick=()=>openPanel(panel);
 async function enter(){
+    const access=await window.campusAccess;
+    if(!access)return;
+    if(guest&&access.account)profile.id=access.account;
     drawPlan($('plan'),choose);
     if(window.simadCrest)await simadCrest.decode().catch(()=>{});
     if(guest){
         if(location.protocol!=='file:'){
-            const link=node('a','Join multiplayer campus');link.href=window.simadLiveOrigin?window.simadLiveOrigin+'/room.html?live':'room.html?live';
+            const link=node('a','Join multiplayer campus');link.href='room.html?live';
             $('list').insertBefore(link,$('roster'));
         }
         loadAppearance();$('chat').onclick=()=>notice('Chat is available in a live class.');}
