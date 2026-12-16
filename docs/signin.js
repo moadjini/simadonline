@@ -1,30 +1,23 @@
 (async()=>{
-    const button=document.querySelector('#signIn'), message=document.querySelector('#status');
-    const params=new URLSearchParams(location.search);
-    const settings=await window.campusAccess;
-    if(!settings)return;
-    if(settings.local){
-        button.href='guide.html';
-        button.removeAttribute('aria-disabled');
-        button.textContent='Open local campus preview';
-        message.textContent='ChatGPT sign-in requires the hosted domain.';
+    const button=document.querySelector('#signIn'),message=document.querySelector('#status');
+    const access=await window.campusAccess;
+    if(!access||access.signedIn)return;
+    if(access.local){
+        const preview=document.querySelector('#localPreview');
+        preview.hidden=false;
+        message.textContent='Google sign-in runs on simad.sominvo.com.';
         return;
     }
-    const problems={
-        setup:'ChatGPT sign-in is awaiting configuration.',
-        expired:'The sign-in expired. Please try again.',
-        cancelled:'Sign-in was cancelled. You can try again.',
-        identity:'We could not verify your ChatGPT account. Please try again.',
-        email:'Sign in with a ChatGPT account that has a verified email address.',
-        profile:'We could not confirm your SIMAD profile. Please retry or contact your administrator.'
+    message.textContent=access.problem||'';
+    if(!window.beginGoogle)return;
+    button.disabled=false;
+    button.onclick=async()=>{
+        button.disabled=true;
+        message.textContent='Connecting to Google…';
+        try{await window.beginGoogle()}
+        catch(e){
+            button.disabled=false;
+            message.textContent=e.message==='disabled'?'Google sign-in is awaiting activation by SIMAD.':'Could not open Google sign-in. Please retry.';
+        }
     };
-    if(!settings.enabled){
-        message.textContent=settings.unavailable?'Cannot reach sign-in. Reload to try again.':problems.setup;
-        return;
-    }
-    if(settings.signedIn){location.replace('/guide.html');return}
-    const reason=params.get('error');
-    message.textContent=Object.hasOwn(problems,reason)?problems[reason]:'';
-    button.href='/api/auth?start&next='+encodeURIComponent(params.get('next')||'');
-    button.removeAttribute('aria-disabled');
 })();

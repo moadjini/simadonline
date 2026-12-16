@@ -10,12 +10,14 @@ export default {
         if (request.method !== 'POST') return fail(405, 'POST required.');
         const site = request.headers.get('sec-fetch-site');
         if (site && site !== 'same-origin') return fail(403, 'Use the campus link.');
-        const player=read(request);
-        if(!player)return fail(401,'Sign in with ChatGPT first.');
+        let player;
+        try{player=await read(request)}
+        catch{return fail(503,'Cannot check your account. Please retry.')}
+        if(!player)return fail(401,'Sign in with Google first.');
         const visit = request.headers.get('x-visit');
         if (!/^[a-f0-9-]{36}$/.test(visit || '')) return fail(401, 'Invalid visit.');
         // Namespace the per-tab secret by the authenticated account. Neither
-        // the session cookie nor any profile information leaves this domain.
+        // the Supabase token nor any profile information leaves this domain.
         const hash=Buffer.from(sha(JSON.stringify([player.account,visit])),'base64url').toString('hex');
         const tab=[hash.slice(0,8),hash.slice(8,12),hash.slice(12,16),hash.slice(16,20),hash.slice(20,32)].join('-');
         const url = new URL(endpoint);

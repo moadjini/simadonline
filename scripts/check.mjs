@@ -44,19 +44,25 @@ const {runInNewContext}=await import('node:vm');
 await import('./login-test.mjs');
 const shared='https://simad-online.muad-mohamed-4473.chatgpt.site';
 const custom='https://simad.sominvo.com';
-const {cookie,session}=await import('../lib/session.js');
-Object.assign(process.env,{OPENAI_CLIENT_ID:'test',SIMAD_SESSION_SECRET:'t'.repeat(40),SUPABASE_SECRET_KEY:'sb_secret_test'});
-const signed=cookie(session,{account:'first'},60).split(';')[0];
+const signed='header.'+Buffer.from(JSON.stringify({
+    iss:campusConfig.url+'/auth/v1',aud:'authenticated',sub:'first',exp:Math.floor(Date.now()/1000)+600,
+    amr:[{method:'oauth'}]
+})).toString('base64url')+'.test';
 const config=JSON.parse(readFileSync('vercel.json','utf8'));
 assert(config.rewrites.some(r=>r.source==='/live'&&r.destination==='/api/live'));
 const proxy=(await import('../api/live.js')).default;
 const realFetch=globalThis.fetch;
 try{
     const visit=crypto.randomUUID(),slide=crypto.randomUUID()+'.jpg';
-    const headers={'X-Visit':visit,'Cookie':signed,'Authorization':'Bearer test',
+    const headers={'X-Visit':visit,'Cookie':'private','Authorization':'Bearer '+signed,
         'oai-authenticated-user-id':'ignore-me','sec-fetch-site':'same-origin','Content-Type':'application/json'};
     let calls=0;
     globalThis.fetch=async(url,options)=>{
+        if(url===campusConfig.url+'/auth/v1/user'){
+            return options.headers.Authorization==='Bearer '+signed
+                ? Response.json({id:'first',identities:[{provider:'google'}]})
+                : Response.json({},{status:401});
+        }
         calls++;
         assert.equal(url.origin,shared);
         assert.equal(url.pathname,'/live');
@@ -74,8 +80,8 @@ try{
     const send=(body,query='',extra={})=>proxy.fetch(new Request(custom+'/live'+query,{method:'POST',headers:{...headers,...extra},body}));
     assert.equal((await send('{}','',{'sec-fetch-site':'cross-site'})).status,403);
     assert.equal((await send('{}','',{'X-Visit':''})).status,401);
-    assert.equal((await send('{}','',{'Cookie':''})).status,401);
-    assert.equal((await send('{}','?page='+slide,{'Cookie':signed+'x'})).status,401);
+    assert.equal((await send('{}','',{'Authorization':''})).status,401);
+    assert.equal((await send('{}','?page='+slide,{'Authorization':'Bearer '+signed+'x'})).status,401);
     assert.equal(calls,0);
     assert.equal((await (await send('{"op":"profile"}')).json()).signedIn,false);
     const joined=await send(JSON.stringify({op:'join',arg:{name:'Campus routing test'}}));

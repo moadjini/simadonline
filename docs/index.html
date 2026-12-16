@@ -14,8 +14,9 @@ header span{color:#087665;font-weight:500}
 article{width:100%;max-width:400px;margin:auto}
 h1{font-size:clamp(39px,4vw,63px);line-height:1.06;letter-spacing:-.052em;margin:44px 0 17px}
 p{color:#50686b;margin:0 0 28px}
-a{display:flex;align-items:center;justify-content:center;gap:12px;padding:16px 12px;background:#103e38;color:white;text-decoration:none;border-radius:14px;font-weight:640}
-a[aria-disabled]{opacity:.66}#status:not(:empty){margin-top:12px;font-size:14px;color:#994726}a:hover{background:#07685b}a:focus-visible{outline:3px solid #d38930;outline-offset:4px}
+button{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;padding:14px;background:#fff;color:#1f1f1f;cursor:pointer;border:1px solid #747775;border-radius:26px;font:500 16px/20px Roboto,Arial,sans-serif}
+button:disabled{cursor:wait;opacity:.72}button:hover{background:#edf3f2}button:focus-visible{outline:3px solid #087665;outline-offset:4px}
+#status:not(:empty){margin-top:12px;font-size:14px;color:#794328}a{color:#07685b}
 small{display:block;font-size:13px;color:#516765;margin:20px 0 40px}
 footer{font-size:13px;color:#52706c}
 figure{position:relative;overflow:hidden;background:linear-gradient(#9fcee6,#fbe1b0 58%,#2d6353);margin:18px;border-radius:26px;min-height:380px}
@@ -32,15 +33,18 @@ figcaption b{font-size:22px;display:block}
 <article>
 <h1>Welcome to<br>campus.</h1>
 <p>Sign in to meet classmates and join a lecture in Classroom E-3.</p>
-<a id="signIn" aria-disabled="true">Sign in with ChatGPT <span aria-hidden="true">→</span></a>
+<button type="button" id="signIn" disabled><img width="20" height="20" alt="" src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg">Continue with Google</button>
+<a id="localPreview" hidden href="guide.html">Open local campus preview</a>
 <div id="status" role="status">Checking sign-in…</div>
-<small>SIMAD Online stores your name and email in its student database when you sign in. Classmates see your campus nickname. Your email stays private.</small>
+<small>SIMAD Online stores your name and email in its student database when you sign in. Your display name is visible to classmates. Your email stays private.</small>
 </article>
 <footer>SIMAD University · Mogadishu, Somalia</footer>
 </section>
 <figure><div id="preview" aria-hidden="true"></div><figcaption><b>Main campus</b>Virtual campus preview</figcaption></figure>
 </main>
-<script src="hosting.js"></script><script src="signin.js"></script>
+<script src="config.js?v=google1"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
+<script src="google-session.js"></script><script src="hosting.js?v=google1"></script><script src="signin.js?v=google1"></script>
 <script src="crest.js"></script><script src="/vendor/three.min.js"></script>
 <script src="/layout.js"></script><script src="/art.js"></script><script src="/architecture.js"></script>
 <script src="/avatars.js"></script><script src="/courtyard.js"></script><script src="/software.js"></script>

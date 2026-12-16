@@ -411,7 +411,6 @@ async function refresh(){
 }
 async function connect(){
     if(!sid){location.replace('dashboard.html');return}
-    await library('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2');
     ({db,profile}=await account());
     loadAppearance();
     const s=await read(db.from('sessions').select('*').eq('id',sid).single());
@@ -487,7 +486,6 @@ async function enter(){
     const access=await window.campusAccess;
     if(!access)return;
     if(guest&&access.account)profile.id=access.account;
-    if(access.signedIn)addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
     drawPlan($('plan'),choose);
     if(window.simadCrest)await simadCrest.decode().catch(()=>{});
     if(guest){

@@ -38,22 +38,20 @@ For an isolated six-speaker test use `?crowd=6&blocked&lag=300&budget=100&interr
 
 ## GitHub Pages
 
-Pages redirects campus links to the production domain. Only Vercel can serve the authentication routes in this build.
+Pages forwards campus links to the Vercel domain. A static host alone cannot run the authenticated multiplayer relay.
 
-## Vercel sign-in
+## Google sign-in
 
-Keep the repository root as the project directory and keep the domain on Vercel. The production callback is `https://simad.sominvo.com/api/auth`. Register it exactly in an approved [OpenAI website client](https://developers.openai.com/siwc/request-client-id). Configure server environment variables in Vercel before merging.
+The campus, profile and assigned lectures use one Supabase session. The app has no password registration, login or recovery form. No Google secret, OpenAI credential or Supabase admin key belongs in the repository or the Vercel app.
 
-- `OPENAI_CLIENT_ID` is the approved website client ID. A regular API key or a Sites project ID cannot be used here.
-- `OPENAI_CLIENT_SECRET` is required only for confidential clients.
-- `SIMAD_SESSION_SECRET` must be an independent random secret with at least 32 bytes of entropy. Rotate it to invalidate all campus sessions.
-- `SUPABASE_SECRET_KEY` is a server-only Supabase secret key for the project in `lib/student.js`. Never place it in `docs/`, a public variable or a commit.
+1. Create a Web application in [Google Cloud Clients](https://console.cloud.google.com/auth/clients). Use `https://simad.sominvo.com` as the JavaScript origin and `https://oogoaeyvhnlrplburbqz.supabase.co/auth/v1/callback` as the authorized redirect URI.
+2. Enable Google under [Supabase Auth providers](https://supabase.com/dashboard/project/oogoaeyvhnlrplburbqz/auth/providers). Enter the Google client ID and secret there. Use the email and profile scopes, save and confirm the provider is enabled.
+3. In [URL configuration](https://supabase.com/dashboard/project/oogoaeyvhnlrplburbqz/auth/url-configuration) allow `https://simad.sominvo.com/` and set it as the Site URL. Ensure Google allows the desired audience. In testing mode, add test users.
+4. Check that the existing auth.users insert trigger creates a student profile and settings. Returning accounts retain their role. Test a student and the existing administrator through Google before disabling the Email provider in Supabase. Disabling a provider affects other apps using this project. Keep all existing users and profiles.
 
-The sign-in page uses the current tab. The API checks state, PKCE, ID token signature and claims, including verified email. The campus expects the existing Supabase sign-up trigger to create a student in `public.profiles` with default settings. Verify the trigger and permissions in the target project first. The OpenAI identity digest is stored in admin-controlled Auth metadata. Existing verified accounts keep their role. Changes of email and identity conflicts require manual review. Players receive an eight-hour campus cookie. The assigned lecture dashboard still requires a separate academic account session. Sign out of each session on shared devices.
+The Google consent flow uses the same tab and PKCE. Supabase Auth validates the user and the Vercel relay checks the Google identity and OAuth authentication method before accepting multiplayer traffic. The relay caches successful checks for up to 30 seconds, bounded by token expiry. Only a pseudonymous tab ID and game data reach the separate worker. Its independent access policy is unchanged. Restrict that worker separately before treating the entire shared world as private.
 
-The Vercel relay validates the campus cookie before forwarding a pseudonymous per-tab ID and game data to the multiplayer worker. It keeps the browser on the custom domain. It does not change access on the independent legacy worker. Before claiming a private shared world, also restrict that worker to authenticated relay traffic or isolate the production room. Never forward account cookies or tokens.
-
-Run `npm run build && npm test` with Node 24. Tests simulate the identity provider and Supabase. On deployment, check a new and returning account, one student profile per account, an existing staff role, refused consent, expired sessions, sign-out, direct room URLs, and two-player voice. Do not promote an unconfigured build. The preview hostname intentionally cannot start a production OAuth flow.
+Run `npm run build && npm test` with Node 24. The automated checks simulate provider responses. Verify sign-in, returning accounts, rejected consent, expired sessions, sign-out, direct room URLs, classroom permissions and two-player voice on the configured domain. Preview URLs redirect to the production domain so the PKCE verifier stays on the original host.
 
 ## Full server deployment
 
@@ -61,4 +59,4 @@ The public campus needs the server in `worker/index.js` and a D1 database bound 
 
 The original deployment uses ChatGPT Sites for authenticated profile storage. A different host must authenticate users and strip client-supplied identity headers before forwarding requests to the worker. Configure the hosting manifest for your own project.
 
-Assigned lectures use Supabase separately. Review the SQL in `supabase/migrations/` against a fresh project, replace the browser publishable settings in `docs/config.js` with your own, and test access control in an isolated database. Never place server keys in browser code. No live database contents, accounts or original campus recordings are included.
+Assigned lectures and the campus share Supabase Auth. Review the SQL in `supabase/migrations/` against a fresh project, replace the browser publishable settings in `docs/config.js` with your own, and test access control in an isolated database. Never place server keys in browser code. No live database contents, accounts or original campus recordings are included.

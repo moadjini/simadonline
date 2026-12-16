@@ -44,7 +44,7 @@ function openEditor(){
     $('rememberPortrait').checked=!!savedPortrait;
     $('nickname').value=profile.display_name||'';$('styleChoice').value=currentLook.style;$('skin').value=currentLook.skin;
     $('turn').value=0;$('portrait').value='';$('shareFace').checked=!!currentLook.face;
-    $('privacy').textContent=live?(signedCampus?'Your nickname, avatar gender and outfit sync across devices. Sharing your photo is optional each visit.':'Your nickname, avatar gender and outfit are visible on campus and saved on this device.'):guest?'Private tour. Your name and colors stay in this browser. Photos clear when you leave.':'Your name updates your university profile. Photo sharing is optional for this session. Classmates may save images they receive.';
+    $('privacy').textContent=live?(signedCampus?'Your nickname, avatar gender and outfit sync across devices. Sharing your photo is optional each visit.':'Your display name syncs to your university profile. Your outfit stays on this device.'):guest?'Private tour. Your name and colors stay in this browser. Photos clear when you leave.':'Your name updates your university profile. Photo sharing is optional for this session. Classmates may save images they receive.';
     $('photoControls').open=false;
     draft=localFace;
     if(draft){

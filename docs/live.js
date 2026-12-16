@@ -1,13 +1,13 @@
-// The server identifies tabs by random visit secrets. Login tokens stay with Supabase.
+// The server identifies tabs by random visit secrets. The Vercel relay verifies the Supabase token and strips it before forwarding.
 const campusLive=(()=>{
  const key=crypto.randomUUID?.()||'offline',headers={'X-Visit':key,'Content-Type':'application/json'};
  let lookKey='simad-public-look';
  const pending=[],photos=new Map();
  let finished=false,waiting=false,clock,cursor=0,lastPose='',lastPulse=0,lastReply=0,rosterKey='',boardKey='',chain=Promise.resolve();
  async function request(args,path='',bytes=null){
-    const res=await fetch('/live'+path,{method:'POST',headers:bytes?{'X-Visit':key,'Content-Type':'image/jpeg'}:headers,
+    const res=await fetch('/live'+path,{method:'POST',headers:bytes?{...headers,'Content-Type':'image/jpeg'}:headers,
      body:bytes||JSON.stringify(args),signal:AbortSignal.timeout(bytes?25000:9000)});
-    if(res.status===401){location.replace('/');throw Error('Sign in again.')}
+    if(res.status===401){finished=true;window.campusLogout?.();throw Error('Sign in again with Google.')}
     if(!res.ok)throw Error((await res.json().catch(()=>null))?.error||'Unable to reach the shared campus.');
     return res.headers.get('Content-Type')?.startsWith('image/')?res.blob():res.json()
  }
@@ -175,15 +175,23 @@ const campusLive=(()=>{
  }
  async function start(){
     const access=await window.campusAccess;
-    if(access.account)lookKey+='-'+access.account;
+    if(access.signedIn){
+       lookKey+='-'+access.account;
+       const attach=session=>{
+          if(session?.access_token&&session.user?.id===access.account)headers.Authorization='Bearer '+session.access_token;
+          else delete headers.Authorization;
+       };
+       attach(access.session);
+       access.db.auth.onAuthStateChange((_,session)=>attach(session));
+    }
     let local;
     const account=await request({op:'profile'});
     signedCampus=account.signedIn;
     $('accountBar').hidden=!access.signedIn;
-    $('accountState').textContent=access.signedIn?'ChatGPT connected':'Local preview';
+    $('accountState').textContent=access.signedIn?'Google connected':'Local preview';
     if(access.signedIn)accountLink();
     try{local=signedCampus?account.saved:JSON.parse(localStorage.getItem(lookKey)||'null')}catch{}
-    profile.display_name=(local?.name||'Student '+key.slice(0,4).toUpperCase()).slice(0,36);
+    profile.display_name=(access.profile?.display_name||local?.name||'Student '+key.slice(0,4).toUpperCase()).slice(0,36);
     if(local){
        if(signedCampus)localFace=savedPortrait=local.portrait||'';
        currentLook.gender=avatarGender(local.gender);currentLook.style=local.style;currentLook.skin=local.skin;$('shirt').value=local.color}
@@ -205,12 +213,16 @@ const campusLive=(()=>{
    upload:(file,blob)=>request({},'?page='+file,blob),
    page:file=>request({},'?page='+file),
    save:async arg=>{
+     const access=await window.campusAccess;
+     if(access.signedIn&&arg.name!==access.profile.display_name){
+        const saved=await read(access.db.from('profiles').update({display_name:arg.name})
+            .eq('id',access.account).select('display_name').single());
+        access.profile.display_name=saved.display_name;
+     }
      await send('look',arg);
      if(signedCampus)return;
      try{
-
        localStorage.setItem(lookKey,JSON.stringify({gender:arg.gender,style:arg.style,skin:arg.skin,color:arg.color,name:arg.name}));
-
      }catch{}
    }
  }
