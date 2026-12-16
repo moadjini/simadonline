@@ -1,6 +1,6 @@
 import {read,sha} from '../lib/session.js';
-// Vercel serves the campus UI. Only public multiplayer posts cross origins.
-// Do not forward cookies, account identity, authorization or client host headers.
+// The SIMAD worker independently verifies join and moderation against Supabase.
+// No credentials on polling, media, chat, or signalling. Never follow redirects.
 const endpoint = 'https://simad-online.muad-mohamed-4473.chatgpt.site/live';
 const noStore = { 'Cache-Control': 'no-store' };
 const fail = (status, error) => Response.json({ error }, { status, headers: noStore });
@@ -32,9 +32,17 @@ export default {
         try {
             const body = await request.arrayBuffer();
             if (body.byteLength > limit) return fail(413, 'Upload too large.');
+            const relayHeaders={'X-Visit':tab,'Content-Type':image?'image/jpeg':'application/json'};
+            if(page===null){
+                let op;
+                try{op=JSON.parse(new TextDecoder().decode(body)).op}catch{return fail(400,'Invalid request.')}
+                if(['join','lockSeat','unlockSeat','unlockAll','restrict','restore','inviteKiss','manage'].includes(op)){
+                    relayHeaders.Authorization=request.headers.get('Authorization');
+                }
+            }
             const result = await fetch(url, {
                 method: 'POST', body, redirect: 'error', signal: AbortSignal.timeout(8000),
-                headers: { 'X-Visit': tab, 'Content-Type': image ? 'image/jpeg' : 'application/json' }
+                headers:relayHeaders
             });
             const type = result.headers.get('content-type')?.split(';')[0];
             if (type !== 'application/json' && !(page && type === 'image/jpeg')) {

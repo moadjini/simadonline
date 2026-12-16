@@ -1,4 +1,4 @@
-// The server identifies tabs by random visit secrets. The Vercel relay verifies the Supabase token and strips it before forwarding.
+// The server identifies tabs by random visit secrets. The worker verifies account and admin requests independently.
 const campusLive=(()=>{
  const key=crypto.randomUUID?.()||'offline',headers={'X-Visit':key,'Content-Type':'application/json'};
  let lookKey='simad-public-look';
@@ -40,15 +40,17 @@ const campusLive=(()=>{
       if(e.kind==='voice-frame')playPacket(e.sender,payload).catch(()=>{})
     }
  }
- function apply({id,players,board,events}){
+ function apply(data){
+    const {id,players,board,events}=data;
     lastReply=performance.now();
     profile.id=id;
-    online=players.map(p=>({...p,presenting:p.seat===12,dance:p.pose?JSON.parse(p.pose)[3]||0:0}));
+    online=players.map(p=>({...p,presenting:p.seat===12,dance:p.kissing?5:p.restricted?0:p.pose?JSON.parse(p.pose)[3]||0:0}));
     const me=online.find(p=>p.user_id===profile.id);
+    const controlsChanged=campusControls.update(me,data);
     $('status').textContent=online.length+' online';
     const sig=JSON.stringify(online.map(({pose,...person})=>person));
     const slideKey=JSON.stringify(board||null);
-    if(sig!==rosterKey||slideKey!==boardKey){
+    if(controlsChanged||sig!==rosterKey||slideKey!==boardKey){
       rosterKey=sig;boardKey=slideKey;
       hand=!!me.hand;seat=me.seat;
       deck=board?.deck?board.deck.split('\n---\n'):['Classroom E-3','Walk up to the digital screen and press E to present.'];
@@ -61,7 +63,7 @@ const campusLive=(()=>{
       for(const p of online){
         const id=p.user_id;
         channels.set(id,{state:'joined'});
-        $('roster').append(node('p',p.name+' · Online'+(id===profile.id?' · You':'')+(p.inside?' · E-3':' · Campus')+(p.presenting?' · Presenting':'')+(p.hand?' · Hand raised':'')+(p.voice?' · Mic on':'')));
+        $('roster').append(campusControls.playerButton(p));
         if(id!==profile.id&&photos.get(id)!==p.photo_id){
            photos.set(id,p.photo_id);appearances.delete(id);
            if(p.photo_id)request({op:'photo',arg:p.photo_id}).then(({face})=>{
@@ -81,7 +83,7 @@ const campusLive=(()=>{
     syncVoice();mixVoice();events.forEach(receive);
     historyLoaded=true
  }
- const coords=p=>[p.x,p.z,p.yaw+Math.PI,danceMode].map(x=>+x.toFixed(3));
+ const coords=p=>[p.x,p.z,p.yaw+Math.PI,danceMode===5?0:danceMode].map(x=>+x.toFixed(3));
  const identity=()=>({name:profile.display_name,color:$('shirt').value,...ownLook(),inside:!inCourtyard});
  async function exchange(op,arg){
     if(finished)return;
@@ -202,14 +204,19 @@ const campusLive=(()=>{
     $('finish').hidden=true;
 
     await send('join',identity());
-    spawn=spawnPoint(!inCourtyard,online);
+    const me=online.find(p=>p.user_id===profile.id);
+    if(me?.restricted&&me.pose){
+       inCourtyard=!me.inside;
+       const [x,z,r]=JSON.parse(me.pose);
+       spawn={x,z,yaw:r-Math.PI,pitch:0};
+    }else spawn=spawnPoint(!inCourtyard,online);
     if(lastPose!==JSON.stringify(coords(spawn)))await send('sync');
     addEventListener('pagehide',leave);
     addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
     document.addEventListener('visibilitychange',()=>{if(!document.hidden){clearTimeout(clock);poll()}});
     clock=setTimeout(poll,350)
  }
- return {start,send,signal,leave,place,
+ return {start,send,signal,leave,place,manage:()=>request({op:'manage'}),
    upload:(file,blob)=>request({},'?page='+file,blob),
    page:file=>request({},'?page='+file),
    save:async arg=>{

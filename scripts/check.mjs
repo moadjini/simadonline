@@ -68,7 +68,9 @@ try{
         assert.equal(url.pathname,'/live');
         assert.equal(options.redirect,'error');
         const req=new Request(url,options);
-        assert.deepEqual([...req.headers.keys()].sort(),['content-type','x-visit']);
+        const join=!url.search&&(await req.clone().json()).op==='join';
+        assert.deepEqual([...req.headers.keys()].sort(),join?['authorization','content-type','x-visit']:['content-type','x-visit']);
+        if(join)assert.equal(req.headers.get('authorization'),'Bearer '+signed);
         assert.notEqual(req.headers.get('X-Visit'),visit);
         if(url.search){
             assert.equal(url.search,'?page='+slide);
@@ -186,13 +188,13 @@ assert.equal(hear('other'),1);
 world.seat=null;
 assert.equal(hear('other'),0);
 console.log('PASS account persistence & isolation, private portrait, live JPEG document sharing, slide access and proximity curve');
-for(const dance of [1,2,3,0]){
+for(const dance of [1,2,3,4,0]){
  const pose=[6.4,32.2,3.14,dance];
  const actor=await b('sync',null,{pose});
  const row=(await visitor.call('sync')).players.find(p=>p.user_id===actor.id);
  assert.deepEqual(JSON.parse(row.pose),pose);
 }
-console.log('PASS three shared dances and return to idle');
+console.log('PASS four shared dances and return to idle');
 
 // A third user can observe the shared transport but is outside speech range.
 {
@@ -256,6 +258,20 @@ console.log('PASS three shared dances and return to idle');
     assert.equal(wrists[0].rotation.y,0);
     assert(Math.abs(wrists[1].rotation.y)>.35);
     volume=0;frames(80);assert.equal(elbows[1].rotation.x,-.94);
+    sync({dance:4});frames(8);
+    const rig=scene.children[0].children[0];
+    const lean=rig.rotation.x;
+    frames(8);assert.notEqual(rig.rotation.x,lean);
+    sync({dance:5});frames(42);
+    assert(scene.children[0].children.some(child=>child.geometry?.type==='ShapeGeometry'&&child.visible));
+    sync();frames(70);
+    assert.equal(rig.rotation.x,0);
+    const point=rig.localToWorld(new T.Vector3(0,.73,.02));
+    const ray=new T.Ray(point.clone().add(new T.Vector3(0,0,2)),new T.Vector3(0,0,-1));
+    assert.equal(models.headAt(ray),'A');
+    ray.origin.x+=1;
+    assert.equal(models.headAt(ray),null);
+    console.log('PASS laugh, accepted air kiss, heart effect, idle reset and head picking');
     sync({dance:2});volume=.06;frames(40);
     assert(wrists.every(w=>w.rotation.y===0));
     sync();input.pc={connectionState:'connected'};input.directHeard=true;
@@ -304,3 +320,4 @@ console.log('PASS three shared dances and return to idle');
     }
     console.log('PASS voice gain, peak protection, repeated jitter, pause and batched playback')
 }
+await import('./moderation-test.mjs');

@@ -129,6 +129,7 @@ function controls(ctx,api){
     const locked=()=>document.pointerLockElement===canvas;
     function unlock(){clear();if(locked())document.exitPointerLock()}
     function target(){
+        if(campusControls.frozen)return ['',null];
         if(outside){
             const d=Math.hypot(x-schoolDoor.x,z-schoolDoor.z);
             const [distance,bearing]=campusGuide(x,z);
@@ -145,12 +146,14 @@ function controls(ctx,api){
             return [closing?'Close door':'Open door',()=>{door.target=closing?0:Math.PI/2}]
         }
         if((Math.abs(x)<2.55&&z< -3.6)||Math.hypot(x+2.88,z+4.68)<1.25)
-            return api.busy()?['View presentation',api.board]:['Connect to screen',api.claim];
+            return api.busy()?['View presentation',api.board]:campusControls.label(12)?
+                ['Presenter · '+campusControls.label(12),null]:['Connect to screen',api.claim];
         let best=1.18,index=-1;
         desks.forEach((d,i)=>{
             const dist=Math.hypot(d.x-x,d.z+.62-z);
             if(dist<best&&z>d.z-.08){best=dist;index=i}
         });
+        if(index>=0&&campusControls.label(index))return [desks[index].label+' · '+campusControls.label(index),null];
         if(index>=0)return people.taken(index)?['Seat occupied',null]:['Sit at '+desks[index].label,()=>api.choose(index)];
         return ['',null]
     }
@@ -173,7 +176,17 @@ function controls(ctx,api){
     function rotate(dx,dy,sensitivity){
         look-=dx*sensitivity;tilt=Math.max(-1.38,Math.min(1.32,tilt-dy*sensitivity));
     }
+    function pickHead(e){
+        if(!campusControls.admin||modal())return false;
+        const r=canvas.getBoundingClientRect();
+        const point=locked()?new T.Vector2():new T.Vector2(
+            (e.clientX-r.left)*2/r.width-1,1-(e.clientY-r.top)*2/r.height);
+        const ray=new T.Raycaster();camera.updateMatrixWorld();ray.setFromCamera(point,camera);
+        const id=people.headAt(ray.ray);
+        return id&&campusControls.select(id)
+    }
     on(canvas,'pointerdown',e=>{
+        if(!paused&&locked()&&e.button===0){pickHead(e);return}
         if(paused||locked()||e.button!==0)return;
         canvas.setPointerCapture(e.pointerId);
         drag={x:e.clientX,y:e.clientY,id:e.pointerId,travel:0}
@@ -187,6 +200,7 @@ function controls(ctx,api){
     on(canvas,'pointerup',e=>{
         if(drag?.id!==e.pointerId)return;
         const click=drag.travel<5;drag=null;
+        if(click&&pickHead(e))return;
         if(click&&e.pointerType==='mouse'&&canvas.requestPointerLock&&!locked()){
             try{canvas.requestPointerLock()?.catch(()=>api.notice('Mouse capture was blocked. Drag to look around.'))}catch{api.notice('Drag to look around.')}
         }
@@ -232,6 +246,7 @@ function controls(ctx,api){
         const dt=Math.min(outside && canvas.dataset.engine==='software' ? .23 : .08,Math.max(0,(now-last)/1000));last=now;
         if(paused||document.hidden)return;
         if(modal())clear();
+        if(campusControls.frozen){keys.clear();vx=vz=0;resetStick()}
         const a=sx+axis('KeyD','ArrowRight')-axis('KeyA','ArrowLeft');
         const b=sy+axis('KeyS','ArrowDown')-axis('KeyW','ArrowUp');
         const run=axis('ShiftLeft','ShiftRight')||Math.hypot(sx,sy)>.94;

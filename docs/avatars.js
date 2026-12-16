@@ -56,6 +56,7 @@ function remoteStudents(T,scene,invalidate=()=>{}){
                 part(root,ink,.103*Math.cos(a),1.746+.009*Math.cos(7*a),.097*Math.sin(a),.081,.079,.084,true)
             }
         }
+        let mouth;
         if(person.face){
             // Project the portrait onto a curved, oval mesh on the head.
             const geo=new T.BufferGeometry();
@@ -75,7 +76,7 @@ function remoteStudents(T,scene,invalidate=()=>{}){
             const photo=new T.Mesh(geo,new T.MeshBasicMaterial({map:texture}));photo.name='Portrait';root.add(photo)
         }else{
             part(root,brown,0,1.595,.147,.042,.057,.041,true);
-            part(root,0x542728,0,1.542,.152,.066,.011,.01,true)
+            mouth=part(root,0x542728,0,1.542,.152,.066,.011,.01,true)
         }
         const arms=[],legs=[];
         for(let sign of [-1,1]){
@@ -120,7 +121,7 @@ function remoteStudents(T,scene,invalidate=()=>{}){
         // Stagger the gestures so simultaneous speakers don't mirror each other.
         let seed=0;
         for(const c of String(person.user_id))seed=(31*seed+c.charCodeAt(0))>>>0;
-        return {root,rig,sprite,target:root.position.clone(),arms,legs,torso,heading:Math.PI,update:true,
+        return {root,rig,mouth,sprite,target:root.position.clone(),arms,legs,torso,heading:Math.PI,update:true,
             phase:(seed%628)/100,gesture:0,stress:0}
     }
     const signature=p=>[p.name,p.skin,p.style,p.gender,p.color,p.voice,p.face].join('|');
@@ -134,6 +135,7 @@ function remoteStudents(T,scene,invalidate=()=>{}){
         }
         for(const p of list){
             const a=all.get(p.user_id)||create(p);all.set(p.user_id,a);
+            if(p.dance===5&&a.dance!==5)a.kissStart=performance.now();
             a.hand=p.hand;a.dance=p.dance||0;a.update=true;a.key=signature(p);
             a.canTalk=p.voice&&!p.silenced;
             const previous=lastPose.get(p.user_id);
@@ -176,6 +178,33 @@ function remoteStudents(T,scene,invalidate=()=>{}){
             rig.position.y=.89+(mode ? .037*pulse-.039:0);
             rig.rotation.y=mode?(shuffle ? .4:.23)*wave:0;
             rig.rotation.z=mode ? .092*Math.cos(beat):0;
+            const laugh=mode===4,kiss=mode===5;
+            const chuckle=Math.sin(t*.022),sway=Math.sin(t*.0054);
+            const phase=kiss?Math.min(1,Math.max(0,(t-a.kissStart)/2350)):0;
+            const blow=Math.min(1,Math.max(0,(phase-.29)*3.7));
+            rig.rotation.x=laugh?.17+.16*sway+.057*chuckle:kiss?.095*Math.sin(phase*Math.PI):0;
+            if(a.mouth){
+                a.mouth.scale.y=laugh?.038+.012*chuckle:kiss?.025:.011;
+                a.mouth.scale.x=kiss?.027:.066;
+            }
+            if(laugh||kiss){
+                rig.position.x=laugh?.033*sway:0;
+                rig.position.y=.89+(laugh?.014*chuckle-.023:0);
+                rig.rotation.z=laugh?.06*wave:0;rig.rotation.y=0;
+            }
+            if(kiss&&!a.heart){
+                const h=new T.Shape();
+                h.moveTo(0,-.082);
+                h.bezierCurveTo(-.20,.035,-.06,.135,0,.058);
+                h.bezierCurveTo(.06,.135,.20,.035,0,-.082);
+                a.heart=new T.Mesh(new T.ShapeGeometry(h),new T.MeshBasicMaterial({color:0xff4466,side:T.DoubleSide}));
+                root.add(a.heart)
+            }
+            if(a.heart){
+                a.heart.visible=kiss&&phase>.29&&phase<1;
+                a.heart.position.set(.035,1.57+.47*blow,.24+1.12*blow);
+                a.heart.scale.setScalar(Math.max(.01,1.4*Math.sin(Math.PI*Math.max(0,phase-.29)/.71)));
+            }
             const step=!sitting&&dist>.034?.455*Math.sin(t*.012):0;
             // Ease into a conversational pose, bridge short pauses and let
             // the arms settle fully so a stationary scene can stop drawing.
@@ -190,6 +219,23 @@ function remoteStudents(T,scene,invalidate=()=>{}){
                 wrist.rotation.y=0;
                 hip.rotation.z=mode?-.12*wave+side*(shuffle ? .05:.23)*lift:0;
                 shoulder.rotation.y=mode?side*.25*pulse:0;
+                if(laugh||kiss){
+                    hip.rotation.z=side*.075;hip.rotation.x=laugh?-.09:0;knee.rotation.x=laugh?.18:0;
+                    shoulder.rotation.y=-side*(laugh?.38:.24);
+                    shoulder.rotation.z=side*(laugh?.12:.06);
+                    if(laugh){
+                        shoulder.rotation.x=i?-.63+.09*chuckle:-.74+.04*wave;
+                        elbow.rotation.x=i?-1.97:-2.24+.08*chuckle;
+                        shoulder.rotation.y=-side*(i?1.14:.66);
+                        wrist.rotation.y=side*.5;
+                    }else{
+                        shoulder.rotation.x=i?-.72-.84*blow:-.1;
+                        shoulder.rotation.y=i?-.69+.55*blow:0;
+                        elbow.rotation.x=i?-2.32+1.94*blow:-.17;
+                        wrist.rotation.y=i?blow:0;
+                    }
+                    continue
+                }
                 if(mode){
                     hip.rotation.x=-(shuffle ? .89:.49)*lift-.1;
                     knee.rotation.x=(shuffle?1.21:.7)*lift+.18;
@@ -223,7 +269,19 @@ function remoteStudents(T,scene,invalidate=()=>{}){
         }
         return changed
     }
-    return {sync,move,tick,taken:i=>[...all.values()].some(a=>a.seat===i)}
+    function headAt(ray){
+        let best=12,selected=null;
+        const center=new T.Vector3(),hit=new T.Vector3(),sphere=new T.Sphere(center,.213);
+        for(const [id,a] of all){
+            if(id==='local-dancer'||!a.root.visible)continue;
+            a.rig.localToWorld(center.set(0,.73,.02));
+            if(!ray.intersectSphere(sphere,hit))continue;
+            const distance=hit.distanceTo(ray.origin);
+            if(distance<best){best=distance;selected=id}
+        }
+        return selected
+    }
+    return {sync,move,tick,headAt,taken:i=>[...all.values()].some(a=>a.seat===i)}
 }
 
 

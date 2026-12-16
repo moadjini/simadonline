@@ -9,17 +9,18 @@ function setDance(mode){
     $('dance').setAttribute('aria-pressed',String(!!mode));
     label('dance',mode?'Stop dancing':'Dance');
     room?.sync(rosterModels());
-    if(live)campusLive.send('sync').catch(report);
-    else if(!guest&&room){
+    if(live&&mode!==5)campusLive.send('sync').catch(report);
+    else if(!live&&!guest&&room){
         const {x,z,yaw}=room.state();
         broadcast('walk',{x,z,r:yaw+Math.PI,outside:inCourtyard,dance:mode})
     }
 }
 function toggleDance(){
     if(danceMode)return setDance(0);
+    if(campusControls.frozen)return;
     if(seat!==null)return notice('Stand up to dance.');
     if(!room||$('quality').value==='-1')return notice('Switch to 3D to dance.');
-    openPanel('moves')
+    campusControls.dances();openPanel('moves')
 }
 $('dance').onclick=toggleDance;
 for(const button of $('moves').querySelectorAll('[data-move]'))button.onclick=()=>{
@@ -140,7 +141,7 @@ function showOffline(){
 function activePresenter(){return online.find(p=>p.presenting&&p.inside)}
 async function travel(outside){
     if(danceMode)setDance(0);
-    if(transitioning)return;
+    if(transitioning||campusControls.frozen)return;
     const hadMic=!!stream;
     transitioning=true;document.body.classList.add('switching');
     try{
@@ -154,7 +155,8 @@ async function travel(outside){
     }catch(e){report(e)}finally{document.body.classList.remove('switching');transitioning=false}
 }
 async function takeBoard(){
-    if(claiming||inCourtyard||seat!==null)return;
+    if(claiming||inCourtyard||seat!==null||campusControls.frozen)return;
+    if(campusControls.label(12))return notice(campusControls.label(12));
     claiming=true;
     try{
         if(guest){seat=12;render()}else await update('claim','');
@@ -202,6 +204,9 @@ function render(){
     $('boardStatus').hidden=$('presentation').classList.contains('wide');
     $('mapConnect').hidden=!mapMode||inCourtyard||!!presenter||seat!==null;
     if(!$('mapConnect').hidden)$('boardStatus').textContent='Connect to take the presenter chair and share a document.';
+    const lock=campusControls.label(12);
+    $('mapConnect').disabled=!!lock||campusControls.frozen;
+    if(lock&&!presenter)$('boardStatus').textContent='Presenter chair · '+lock;
     $('files').disabled=!presenting;
     const message=deck[slide]||'Waiting for the lecturer to present.';
     if(!inCourtyard||mapMode)displaySlide(message);
@@ -215,12 +220,12 @@ function render(){
     for(const id of ['plan']){
         $(id).querySelectorAll('button').forEach((el,i)=>{
             const person=online.find(p=>p.seat===i && p.user_id!==profile.id);
-            el.disabled=!!person;
-            el.textContent=desks[i].label+(person?' · Taken':i===seat?' · You':'');
+            el.disabled=!!person||!!campusControls.label(i)||campusControls.frozen;
+            el.textContent=desks[i].label+(campusControls.label(i)?' · '+campusControls.label(i):person?' · Taken':i===seat?' · You':'');
             el.setAttribute('aria-pressed',String(i===seat));
         });
     }
-    $('dance').hidden=seat!==null||mapMode;
+    $('dance').hidden=seat!==null||mapMode||campusControls.frozen;
     if(danceMode&&$('dance').hidden)setDance(0);
     room?.sit(seat);$('tips').hidden=seat!==null||!$('canvas-container').offsetHeight;
 
@@ -239,6 +244,7 @@ async function update(op,value){
     }
 }
 async function choose(i){
+    if(campusControls.frozen)return;
     if(seat===12)return leaveBoard();
     if(inCourtyard){await travel(false);if(inCourtyard)return}
     try{
@@ -346,7 +352,7 @@ function subscribePerson(id){
         if(now-last<65||!payload)return;
         last=now;
         if(!!payload.outside!==inCourtyard||![payload.x,payload.z,payload.r].every(Number.isFinite))return;
-        const dance=[1,2,3].includes(payload.dance)?payload.dance:0;
+        const dance=[1,2,3,4].includes(payload.dance)?payload.dance:0;
         const person=online.find(p=>p.user_id===id);
         if(person&&person.dance!==dance){person.dance=dance;room?.sync(rosterModels())}
         poses.set(id,{...payload,dance,time:performance.now()});mixVoice();
