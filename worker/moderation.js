@@ -12,7 +12,7 @@ async function campusMember(req,env){
     !claims.amr?.some(a=>a.method==='oauth')||!claims.app_metadata?.providers?.includes('google'))return null;
  const r=await fetch(project+'/rest/v1/profiles?select=id,role,display_name&id=eq.'+claims.sub,{
     headers:{apikey:env.CAMPUS_GOOGLE_KEY,Authorization:auth,'Cache-Control':'no-store'},
-    redirect:'error',signal:AbortSignal.timeout(5000)
+    redirect:'manual',signal:AbortSignal.timeout(5000)
  });
  if([401,403].includes(r.status))return null;
  if(!r.ok)throw Error('Profile lookup unavailable');
