@@ -39,24 +39,23 @@
         db=window.supabase.createClient(campusConfig.url,campusConfig.key,{
             auth:{flowType:'pkce',detectSessionInUrl:false,persistSession:true,autoRefreshToken:true}
         });
-        window.beginGoogle=async()=>{
-            const status=await fetch(campusConfig.url+'/auth/v1/settings',{
-                headers:{apikey:campusConfig.key},cache:'no-store',signal:AbortSignal.timeout(7000)
-            });
-            if(status.ok&&(await status.json()).external?.google===false)throw Error('disabled');
-            const {error}=await db.auth.signInWithOAuth({provider:'google',options:{
-                redirectTo:origin+'/',queryParams:{prompt:'select_account'}
-            }});
-            if(error)throw error;
-        };
         const params=new URLSearchParams(location.search);
+        const result=home&&params.get('google');
         const cancelled=params.has('error')||new URLSearchParams(location.hash.slice(1)).has('error');
-        const code=home&&params.get('code');
-        if(home&&(cancelled||code||location.hash))history.replaceState(null,'','/');
+        if(home&&(result||cancelled||location.hash))history.replaceState(null,'','/');
         if(home&&cancelled)return {problem:'Google sign-in was cancelled. You can try again.'};
-        if(code){
-            const {error}=await db.auth.exchangeCodeForSession(code);
-            if(error)return {problem:'This sign-in expired. Please try Google again in this tab.'};
+        const returning=result==='return';
+        if(result){
+            const token=sessionStorage.getItem('simad-google-token');
+            const request=sessionStorage.getItem('simad-google-request');
+            sessionStorage.removeItem('simad-google-token');
+            sessionStorage.removeItem('simad-google-request');
+            const pending=request&&JSON.parse(request);
+            const expired={problem:'This sign-in expired. Please try Google again in this tab.'};
+            if(!returning||!token||!pending?.raw||!Number.isFinite(pending.time)||
+               pending.time>Date.now()||Date.now()-pending.time>900000)return expired;
+            const {error}=await db.auth.signInWithIdToken({provider:'google',token,nonce:pending.raw});
+            if(error)return {problem:'Google sign-in could not be verified. Please try again.'};
         }
         const {data:{session},error}=await db.auth.getSession();
         if(error)throw error;
@@ -73,7 +72,7 @@
         // The existing insert trigger defaults a new Google account to Student.
         // Preserve all chosen names, roles and settings on returning accounts.
         const name=(user.user_metadata?.full_name||user.user_metadata?.name);
-        if(code&&profile.display_name==='Student'&&typeof name==='string'&&name.trim()&&
+        if(returning&&profile.display_name==='Student'&&typeof name==='string'&&name.trim()&&
            Math.abs(Date.parse(user.last_sign_in_at)-Date.parse(user.created_at))<60000){
             const display_name=name.trim().slice(0,64);
             const {data:updated}=await db.from('profiles').update({display_name}).eq('id',user.id)
@@ -83,7 +82,7 @@
         db.auth.onAuthStateChange((event,current)=>{
             if(event==='SIGNED_OUT'||(current?.user&&current.user.id!==user.id))location.replace('/');
         });
-        if(home)location.replace(code?afterLogin():'/guide.html');
+        if(home)location.replace(returning?afterLogin():'/guide.html');
         return {db,profile,signedIn:true,account:user.id,session};
     }
     window.campusAccess=check().catch(()=>({problem:'Cannot check your account. Check your connection and retry.'})).then(access=>{

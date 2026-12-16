@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="referrer" content="no-referrer">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Sign in · SIMAD Online</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f8faf7;color:#112e32;font:16px/1.55 system-ui,sans-serif}
@@ -14,8 +14,7 @@ header span{color:#087665;font-weight:500}
 article{width:100%;max-width:400px;margin:auto}
 h1{font-size:clamp(39px,4vw,63px);line-height:1.06;letter-spacing:-.052em;margin:44px 0 17px}
 p{color:#50686b;margin:0 0 28px}
-button{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;padding:14px;background:#fff;color:#1f1f1f;cursor:pointer;border:1px solid #747775;border-radius:26px;font:500 16px/20px Roboto,Arial,sans-serif}
-button:disabled{cursor:wait;opacity:.72}button:hover{background:#edf3f2}button:focus-visible{outline:3px solid #087665;outline-offset:4px}
+#signIn{min-height:44px;max-width:400px}
 #status:not(:empty){margin-top:12px;font-size:14px;color:#794328}a{color:#07685b}
 small{display:block;font-size:13px;color:#516765;margin:20px 0 40px}
 footer{font-size:13px;color:#52706c}
@@ -33,7 +32,7 @@ figcaption b{font-size:22px;display:block}
 <article>
 <h1>Welcome to<br>campus.</h1>
 <p>Sign in to meet classmates and join a lecture in Classroom E-3.</p>
-<button type="button" id="signIn" disabled><img width="20" height="20" alt="" src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg">Continue with Google</button>
+<div id="signIn" aria-label="Continue with Google"></div>
 <a id="localPreview" hidden href="guide.html">Open local campus preview</a>
 <div id="status" role="status">Checking sign-in…</div>
 <small>SIMAD Online stores your name and email in its student database when you sign in. Your display name is visible to classmates. Your email stays private.</small>
@@ -42,9 +41,9 @@ figcaption b{font-size:22px;display:block}
 </section>
 <figure><div id="preview" aria-hidden="true"></div><figcaption><b>Main campus</b>Virtual campus preview</figcaption></figure>
 </main>
-<script src="config.js?v=google1"></script>
+<script src="config.js?v=google2"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
-<script src="google-session.js"></script><script src="hosting.js?v=google1"></script><script src="signin.js?v=google1"></script>
+<script src="google-session.js"></script><script src="hosting.js?v=google2"></script><script src="signin.js?v=google2"></script>
 <script src="crest.js"></script><script src="/vendor/three.min.js"></script>
 <script src="/layout.js"></script><script src="/art.js"></script><script src="/architecture.js"></script>
 <script src="/avatars.js"></script><script src="/courtyard.js"></script><script src="/software.js"></script>
