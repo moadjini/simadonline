@@ -303,7 +303,8 @@ body.room{--edge:max(12px,env(safe-area-inset-left),env(safe-area-inset-right));
 #roomList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
 #roomList h3{grid-column:1/-1;font-size:14px;margin:12px 0 2px}
 #roomList button{display:grid;gap:4px;text-align:left;font-size:16px;padding:10px 12px;border-radius:10px;background:#e7eeeb;color:#14343c;min-width:0}
-#roomList small{font-size:11px;font-weight:500}
-#roomList button:hover,#roomList button[aria-pressed=true]{background:#006c65;color:white}
+#roomList small{font-size:12px;font-weight:500;color:inherit;letter-spacing:normal}
+#roomList button:hover{outline:2px solid #006c65;outline-offset:-2px}
+#roomList button[aria-pressed=true]{background:#006c65;color:white}
 #mapRooms{margin-bottom:10px}
 @media(max-height:460px) and (orientation:landscape){#directory{width:min(640px,94vw);max-height:90dvh}#roomList{grid-template-columns:repeat(4,minmax(0,1fr))}}
