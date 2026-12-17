@@ -44,16 +44,20 @@ const campusLive=(()=>{
     const {id,players,board,events}=data;
     lastReply=performance.now();
     profile.id=id;
-    online=players.map(p=>({...p,presenting:p.seat===12,dance:p.kissing?5:p.restricted?0:p.pose?JSON.parse(p.pose)[3]||0:0}));
+    visitors=players;
+    const self=players.find(p=>p.user_id===id);
+    if(self.inside)selectClass(classroomFor(self.class_id??0));
+    online=players.filter(p=>p.inside===self.inside&&p.class_id===self.class_id).map(p=>({...p,presenting:p.seat===12,dance:p.kissing?5:p.restricted?0:p.pose?JSON.parse(p.pose)[3]||0:0}));
     const me=online.find(p=>p.user_id===profile.id);
     const controlsChanged=campusControls.update(me,data);
-    $('status').textContent=online.length+' online';
-    const sig=JSON.stringify(online.map(({pose,...person})=>person));
+    $('status').textContent=visitors.length+' online';
+    const elsewhere=visitors.filter(p=>p.inside!==self.inside||p.class_id!==self.class_id);
+    const sig=JSON.stringify([online.map(({pose,...person})=>person),elsewhere.map(p=>[p.user_id,p.name,p.inside,p.class_id])]);
     const slideKey=JSON.stringify(board||null);
     if(controlsChanged||sig!==rosterKey||slideKey!==boardKey){
       rosterKey=sig;boardKey=slideKey;
       hand=!!me.hand;seat=me.seat;
-      deck=board?.deck?board.deck.split('\n---\n'):['Classroom E-3','Walk up to the digital screen and press E to present.'];
+      deck=board?.deck?board.deck.split('\n---\n'):[roomName(),'Walk up to the digital screen and press E to present.'];
       slide=Math.min(board?.page||0,deck.length-1);
       if(!me.voice&&stream&&!$('voice').disabled)stopVoice();
       $('roster').replaceChildren();
@@ -71,6 +75,10 @@ const campusLive=(()=>{
            }).catch(()=>photos.delete(id))
         }
       }
+      if(elsewhere.length){
+          $('roster').append(node('h3','Elsewhere on campus'));
+          for(const p of elsewhere)$('roster').append(node('p',p.name+' · '+(p.inside?classroomFor(p.class_id)?.code||'Classroom':'Campus')))
+      }
       showOffline();room?.sync(rosterModels());render()
     }
     for(const p of online){
@@ -84,14 +92,14 @@ const campusLive=(()=>{
     historyLoaded=true
  }
  const coords=p=>[p.x,p.z,p.yaw+Math.PI,danceMode===5?0:danceMode].map(x=>+x.toFixed(3));
- const identity=()=>({name:profile.display_name,color:$('shirt').value,...ownLook(),inside:!inCourtyard});
+ const identity=()=>({name:profile.display_name,color:$('shirt').value,...ownLook(),inside:!inCourtyard,classId:destination.key});
  async function exchange(op,arg){
     if(finished)return;
     if(op==='campus'||op==='enter'||(op==='voice'&&!arg))pending.length=0;
     const state=room?.state()||spawn||(inCourtyard?campusStart:classEntrance);
     let pose=coords(state);
     if(op==='enter'||op==='campus'){
-       spawn=op==='enter'?spawnPoint(true,online):{x:6.4,z:-11.52,yaw:Math.PI+.08,pitch:-.04};
+       spawn=op==='enter'?spawnPoint(true,visitors.filter(p=>p.class_id===destination.key)):campusExit();
        pose=coords(spawn)
     }
     const now=performance.now(),serialized=JSON.stringify(pose);
@@ -110,7 +118,8 @@ const campusLive=(()=>{
        }
     }
     let data;
-    try{data=await request({op,arg,pose,cursor,packets})}
+    const crossing=op==='enter'||op==='campus';
+    try{data=await request({op,arg,pose,cursor:crossing?0:cursor,packets})}
     catch(e){
        if(e.message==='Visit expired'&&!finished){
          const hadMic=!!stream;
@@ -122,6 +131,13 @@ const campusLive=(()=>{
     }
     if(finished)return;
     if(pose&&['sync','join','enter','campus'].includes(op)){lastPulse=now;lastPose=serialized}
+    if(crossing){
+       cursor=0;historyLoaded=false;rosterKey='';boardKey='';
+       historyList.replaceChildren();chatFeed.replaceChildren();
+       $('chat').classList.remove('unread');$('message').value='';
+       for(const id of channels.keys())closePeer(id);
+       poses.clear()
+    }
     apply(data)
  }
  function send(op,arg){
@@ -197,7 +213,7 @@ const campusLive=(()=>{
     if(local){
        if(signedCampus)localFace=savedPortrait=local.portrait||'';
        currentLook.gender=avatarGender(local.gender);currentLook.style=local.style;currentLook.skin=local.skin;$('shirt').value=local.color}
-    $('title').textContent='Open classroom · E-3';
+    $('title').textContent=roomName();
     $('discussion').querySelector('h2').textContent='Public campus chat';
     $('list').querySelector('h2').textContent='Shared campus';
     $('shareLabel').lastChild.textContent=' Share this photo with everyone on the public campus';

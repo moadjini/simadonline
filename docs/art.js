@@ -58,7 +58,7 @@ function classroomArt(T){
    }
    // The display wallpaper is limited to the welcome page. Shared documents
    // use the entire display with their original aspect ratio and no overlay.
-   const idle=message==='Classroom E-3';
+   const idle=message==='Classroom '+destination.code;
    const r=g.createLinearGradient(0,0,w,h);
    r.addColorStop(0,'#052b4a');r.addColorStop(.48,'#081b37');r.addColorStop(1,'#004462');
    g.fillStyle=r;g.fillRect(0,0,w,h);

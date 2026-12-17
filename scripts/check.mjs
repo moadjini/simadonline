@@ -96,10 +96,21 @@ try{
     assert.equal((await send('{"op":"leave"}')).status,200);
 }finally{globalThis.fetch=realFetch}
 console.log('PASS custom domain, Vercel live relay, shared presence, identity isolation and slide transfer');
-const campus=runInNewContext(readFileSync('docs/courtyard.js','utf8')+
-    '\n;({campusViews,buildCampusGrid,outsideBlocked,campusGuide,schoolDoor,palms,tables,cars,gridStride,footprints,hedges,bollards})',
+const campus=runInNewContext(readFileSync('docs/rooms.js','utf8')+'\n'+readFileSync('docs/courtyard.js','utf8')+
+    '\n;({campusDoors,campusRooms,selectClass,nearClass,campusExit,campusViews,buildCampusGrid,outsideBlocked,campusGuide,schoolDoor,palms,tables,cars,gridStride,footprints,hedges,bollards})',
     {location:{search:''},URLSearchParams});
 const grid=campus.buildCampusGrid();
+assert.equal(new Set(campus.campusRooms.map(r=>r.key)).size,campus.campusRooms.length);
+for(const room of campus.campusRooms){
+    const {x,z}=room.door.approach;
+    assert(!campus.outsideBlocked(x,z,.105),room.code+' door blocked');
+    assert.equal(campus.nearClass(x,z),room.door);
+    assert(grid.get(Math.round(x/.4)+campus.gridStride*Math.round(z/.4)),room.code+' is unreachable');
+    campus.selectClass(room);
+    const exit=campus.campusExit();
+    assert(!campus.outsideBlocked(exit.x,exit.z),room.code+' exit blocked')
+}
+campus.selectClass(campus.campusRooms[0]);
 for(const [name,{x,z}] of Object.entries(campus.campusViews)){
     assert(!campus.outsideBlocked(x,z),name+' is obstructed');
     assert(grid.get(Math.round(x/.4)+campus.gridStride*Math.round(z/.4)),name+' is unreachable from E-3');
@@ -321,3 +332,4 @@ console.log('PASS four shared dances and return to idle');
     console.log('PASS voice gain, peak protection, repeated jitter, pause and batched playback')
 }
 await import('./moderation-test.mjs');
+await import('./classrooms-test.mjs');

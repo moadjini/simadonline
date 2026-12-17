@@ -35,15 +35,17 @@ export default {async fetch(req,env){
        if(Number(req.headers.get('content-length'))>1500000)return fail('Page too large.');
        const bytes=await req.arrayBuffer(),h=new Uint8Array(bytes);
        if(bytes.byteLength>1500000||h[0]!==255||h[1]!==216)return fail('Use a smaller JPEG page.');
-       const insert=await sql('INSERT INTO pages SELECT ?,id,?,? FROM visitors WHERE id=? AND seat=12 AND seen>? AND (SELECT count(*) FROM pages WHERE owner=?)<60',file,bytes,now,id,cut,id).run();
+       const insert=await sql('INSERT INTO pages SELECT ?,id,?,? FROM visitors WHERE id=? AND seat%13=12 AND seen>? AND (SELECT count(*) FROM pages WHERE owner=?)<60',file,bytes,now,id,cut,id).run();
        return insert.meta.changes?json({ok:true}):fail('Reconnect to the digital screen to start a new presentation.')
      }
-     const page=await sql("SELECT image FROM pages JOIN visitors v ON v.id=pages.owner WHERE pages.id=? AND v.seat=12 AND v.seen>? AND instr(v.deck,?)>0 AND EXISTS(SELECT 1 FROM visitors WHERE id=? AND inside=1 AND seen>?)",file,cut,'slide:'+file,id,cut).first('image');
+     const page=await sql("SELECT image FROM pages JOIN visitors v ON v.id=pages.owner WHERE pages.id=? AND v.seat%13=12 AND v.seen>? AND instr(v.deck,?)>0 AND EXISTS(SELECT 1 FROM visitors WHERE id=? AND class_id=v.class_id AND inside=1 AND seen>?)",file,cut,'slide:'+file,id,cut).first('image');
      return page?new Response(new Uint8Array(page),{headers:{'Content-Type':'image/jpeg','Cache-Control':'no-store'}}):fail('Screen disconnected',404);
    }
    if(Number(req.headers.get('content-length'))>192000)return fail('Message too large.');
    const raw=await req.text();if(raw.length>192000)return fail('Message too large.');
    const {op,arg,pose,cursor,packets=[]}=JSON.parse(raw);
+   const destination=op==='enter'?(arg===''?0:arg??0):op==='join'&&arg?.inside?(arg.classId??0):0;
+   if(!classroomFor(destination))return fail('Unknown classroom.');
    if(op==='profile'){
      const saved=owner?await sql('SELECT name,gender,style,skin,color,portrait FROM campus_profiles WHERE owner=?',owner).first():null;
      return json({signedIn:!!owner,saved:saved??null})
@@ -63,7 +65,7 @@ export default {async fetch(req,env){
      add('DELETE FROM movement_holds WHERE until_ms<=?',now);
      add('DELETE FROM kiss_invites WHERE expires<=?',now);
      add("DELETE FROM events WHERE sent<? OR (kind!='chat' AND sent<?)",now-300000,now-12000);
-     add('DELETE FROM pages WHERE NOT EXISTS(SELECT 1 FROM visitors WHERE id=pages.owner AND seat=12)')
+     add('DELETE FROM pages WHERE NOT EXISTS(SELECT 1 FROM visitors WHERE id=pages.owner AND seat%13=12)')
    }
    if(op==='leave'){
      add('DELETE FROM kiss_invites WHERE sender=? OR recipient=?',id,id);
@@ -79,13 +81,13 @@ export default {async fetch(req,env){
      const fields=[name,style,color(arg.skin),color(arg.color),gender,face,face?crypto.randomUUID():null];
      if(op==='join'){
        const account=member?.key||id;
-       add(`INSERT INTO visitors(id,name,style,skin,color,gender,photo,photo_id,inside,pose,seen,account_key,is_admin)
-            SELECT ?,?,?,?,?,?,?,?,coalesce(h.inside,?),coalesce(h.pose,?),?,?,?
+       add(`INSERT INTO visitors(id,name,style,skin,color,gender,photo,photo_id,inside,class_id,pose,seen,account_key,is_admin)
+            SELECT ?,?,?,?,?,?,?,?,coalesce(h.inside,?),coalesce(h.class_id,?),coalesce(h.pose,?),?,?,?
             FROM (SELECT 1) LEFT JOIN movement_holds h ON h.subject=? AND h.until_ms>?
             WHERE (SELECT count(*) FROM visitors)<48
             ON CONFLICT(id) DO UPDATE SET seen=excluded.seen,is_admin=excluded.is_admin
             WHERE visitors.account_key=excluded.account_key`,
-            id,...fields,+!!arg.inside,coords,now,account,+!!member?.admin,account,now);
+            id,...fields,+!!arg.inside,destination,coords,now,account,+!!member?.admin,account,now);
      }
      else {
        if(arg.saveAccount&&!owner)return fail('Sign in again to save your avatar.',401);
@@ -100,18 +102,20 @@ export default {async fetch(req,env){
      const row=await sql('SELECT photo FROM visitors WHERE photo_id=? AND seen>? AND EXISTS(SELECT 1 FROM visitors WHERE id=? AND seen>?)',clean(arg,36),cut,id,cut).first();
      return json({face:row?.photo||''})
    }else if(op==='enter'||op==='campus'){
-     add('UPDATE visitors SET inside=?,seat=NULL,voice=0,hand=0,deck=NULL,page=0,pose=?,seen=? WHERE id=? AND seen>? AND '+freeToMove,+(op==='enter'),coords,now,id,cut,now);
-     add('DELETE FROM pages WHERE owner=? AND NOT EXISTS(SELECT 1 FROM visitors WHERE id=? AND seat=12)',id,id)
+     add('UPDATE visitors SET inside=?,class_id=?,seat=NULL,voice=0,hand=0,deck=NULL,page=0,pose=?,seen=? WHERE id=? AND seen>? AND '+freeToMove,+(op==='enter'),destination,coords,now,id,cut,now);
+     add('DELETE FROM pages WHERE owner=? AND NOT EXISTS(SELECT 1 FROM visitors WHERE id=? AND seat%13=12)',id,id)
    }else if(op==='seat'||op==='claim'||op==='release'){
      if(op==='seat'&&arg!==''&&(!Number.isInteger(arg)||arg<0||arg>11))return fail('Invalid seat');
      const seat=op==='claim'?12:op==='release'||arg===''?null:arg;
      if(seat===null)add('DELETE FROM pages WHERE owner=? AND EXISTS(SELECT 1 FROM visitors WHERE id=? AND '+freeToMove+')',id,id,now);
-     add('UPDATE OR IGNORE visitors SET seat=?,hand=0,deck=NULL,page=0 WHERE id=? AND inside=1 AND seen>? AND '+freeToMove+
-       ' AND NOT EXISTS(SELECT 1 FROM seat_locks WHERE seat=?)',seat,id,cut,now,seat)
+     // Retain the original UNIQUE seat index. Class 0 keeps the historic E-3 keys.
+     add('UPDATE OR IGNORE visitors SET seat=class_id*13+?,hand=0,deck=NULL,page=0 WHERE id=? AND inside=1 AND seen>? AND '+freeToMove+
+       ' AND NOT EXISTS(SELECT 1 FROM seat_locks WHERE visitors.class_id=0 AND seat=?)'+
+       ' AND NOT EXISTS(SELECT 1 FROM classroom_locks k WHERE k.class_id=visitors.class_id AND k.seat=?)',seat,id,cut,now,seat,seat)
    }else if(op==='hand'||op==='voice'){
      add('UPDATE visitors SET '+op+'=? WHERE id=? AND seen>?',+!!arg,id,cut)
    }else if(op==='prepare'){
-     add("DELETE FROM pages WHERE owner=? AND NOT EXISTS(SELECT 1 FROM visitors WHERE id=? AND seat=12 AND instr(deck, 'slide:'||pages.id)>0)",id,id)
+     add("DELETE FROM pages WHERE owner=? AND NOT EXISTS(SELECT 1 FROM visitors WHERE id=? AND seat%13=12 AND instr(deck, 'slide:'||pages.id)>0)",id,id)
    }else if(op==='deck'){
      if(typeof arg!=='string'||!arg.trim()||arg.length>12000||arg.split('\n---\n').length>30)return fail('Use 1–30 pages with up to 12,000 characters.');
      const files=arg.split('\n---\n').filter(x=>x.startsWith('slide:')).map(x=>x.slice(6));
@@ -121,31 +125,32 @@ export default {async fetch(req,env){
        if(saved!==new Set(files).size)return fail('Incomplete presentation. Please upload again.');
      }
      add('DELETE FROM pages WHERE owner=? AND instr(?, \'slide:\'||id)=0',id,arg);
-     add('UPDATE visitors SET deck=?,page=0 WHERE id=? AND seat=12 AND seen>?',arg,id,cut)
+     add('UPDATE visitors SET deck=?,page=0 WHERE id=? AND seat%13=12 AND seen>?',arg,id,cut)
    }else if(op==='slide'){
      if(!Number.isInteger(arg)||arg<1||arg>30)return fail('Invalid slide.');
-     add("UPDATE visitors SET page=? WHERE id=? AND seat=12 AND seen>? AND ? <= 1+(length(deck)-length(replace(deck,?,'')))/5",arg-1,id,cut,arg,'\n---\n')
+     add("UPDATE visitors SET page=? WHERE id=? AND seat%13=12 AND seen>? AND ? <= 1+(length(deck)-length(replace(deck,?,'')))/5",arg-1,id,cut,arg,'\n---\n')
    }else if(op==='chat'){
      const msg=clean(arg,500);if(!msg)return fail('Write a message first.');
-     add("INSERT INTO events(sender,recipient,kind,body,sent) SELECT id,'all','chat',?,? FROM visitors WHERE id=? AND seen>? AND NOT EXISTS(SELECT 1 FROM events WHERE sender=? AND kind='chat' AND sent>?)",msg,now,id,cut,id,now-800)
+     add("INSERT INTO events(sender,recipient,kind,body,sent,zone) SELECT id,'all','chat',?,?,CASE WHEN inside THEN class_id ELSE -1 END FROM visitors WHERE id=? AND seen>? AND NOT EXISTS(SELECT 1 FROM events WHERE sender=? AND kind='chat' AND sent>?)",msg,now,id,cut,id,now-800)
    }else if(op==='sync'){
      if(coords)add('UPDATE visitors SET pose=CASE WHEN '+freeToMove+' THEN ? ELSE pose END,seen=? WHERE id=? AND seen>?',now,coords,now,id,cut);
      for(const packet of packets.slice(0,24)){
        if(!['signal','ice','voice-frame'].includes(packet.kind)||!/^[a-f0-9]{32}$/.test(packet.to))continue;
-       add('INSERT INTO events(sender,recipient,kind,body,sent) SELECT a.id,b.id,?,?,? FROM visitors a JOIN visitors b ON a.inside=b.inside WHERE a.id=? AND b.id=? AND a.seen>? AND b.seen>? AND (a.voice=1 OR b.voice=1)',packet.kind,JSON.stringify(packet.data),now,id,packet.to,cut,cut)
+       add('INSERT INTO events(sender,recipient,kind,body,sent,zone) SELECT a.id,b.id,?,?,?,CASE WHEN a.inside THEN a.class_id ELSE -1 END FROM visitors a JOIN visitors b ON a.inside=b.inside AND a.class_id=b.class_id WHERE a.id=? AND b.id=? AND a.seen>? AND b.seen>? AND (a.voice=1 OR b.voice=1)',packet.kind,JSON.stringify(packet.data),now,id,packet.to,cut,cut)
      }
    }else if(!elevated&&op!=='answerKiss')return fail('Unknown action.');
    const actionIndex=jobs.length-1;
-   add('SELECT seat,label FROM seat_locks ORDER BY seat');
+   add('SELECT seat,label FROM seat_locks WHERE (SELECT class_id FROM visitors WHERE id=?)=0 '+
+       'UNION ALL SELECT seat,label FROM classroom_locks WHERE class_id=(SELECT class_id FROM visitors WHERE id=?) ORDER BY seat',id,id);
    add(`SELECT h.label,h.ref,h.until_ms,h.pose,h.inside FROM movement_holds h JOIN visitors v ON v.account_key=h.subject WHERE v.id=? AND h.until_ms>?`,id,now);
    add('SELECT ref,sender,expires FROM kiss_invites WHERE recipient=? AND expires>?',id,now);
-   add(`SELECT v.id AS user_id,v.name,style,skin,color,gender,photo_id,v.pose,v.inside,voice,hand,seat,is_admin,
+   add(`SELECT v.id AS user_id,v.name,style,skin,color,gender,photo_id,v.pose,v.inside,v.class_id,voice,hand,seat%13 AS seat,is_admin,
       CASE WHEN h.subject IS NOT NULL THEN 1 ELSE 0 END AS restricted,
       CASE WHEN kiss_until>? THEN 1 ELSE 0 END AS kissing
       FROM visitors v LEFT JOIN movement_holds h ON h.subject=v.account_key AND h.until_ms>?
       WHERE seen>? ORDER BY v.rowid`,now,now,cut);
-   add('SELECT deck,page FROM visitors WHERE seat=12 AND seen>? AND EXISTS(SELECT 1 FROM visitors WHERE id=? AND inside=1 AND seen>?)',cut,id,cut);
-   add("SELECT seq,sender,kind,body FROM events WHERE seq>? AND ((recipient='all' AND sent>?) OR (recipient=? AND sent>?)) ORDER BY seq LIMIT 80",Number.isSafeInteger(cursor)?cursor:0,now-300000,id,now-12000);
+   add('SELECT deck,page FROM visitors v WHERE seat%13=12 AND seen>? AND EXISTS(SELECT 1 FROM visitors WHERE id=? AND class_id=v.class_id AND inside=1 AND seen>?)',cut,id,cut);
+   add("SELECT seq,sender,kind,body FROM events WHERE zone=(SELECT CASE WHEN inside THEN class_id ELSE -1 END FROM visitors WHERE id=?) AND seq>? AND ((recipient='all' AND sent>?) OR (recipient=? AND sent>?)) ORDER BY seq LIMIT 80",id,Number.isSafeInteger(cursor)?cursor:0,now-300000,id,now-12000);
    const result=await DB.batch(jobs),[locks,holds,requests,players,board,inbox]=result.slice(-6);
    const hold=holds.results[0],invite=requests.results[0];
    if(hold&&['enter','campus','claim','seat','release'].includes(op))return fail('Movement is restricted.',403);
@@ -155,6 +160,10 @@ export default {async fetch(req,env){
      if(lock&&!result[actionIndex].meta.changes)return fail('Locked by '+lock.label+'.');
    }
    if(['seat','claim','chat','deck','slide'].includes(op)&&!result[actionIndex].meta.changes)return fail(op==='chat'?'Wait a second before sending another message.':op==='seat'||op==='claim'?'That seat is occupied.':'Reconnect to the screen.');
+   const current=players.results.find(p=>p.user_id===id);
+   for(const p of players.results)if(p.inside!==current.inside||p.class_id!==current.class_id){
+      p.pose=null;p.voice=0;p.hand=0;p.seat=null;
+   }
    return json({id,locks:locks.results,hold:hold?{...hold,contact:env.ADMIN_WHATSAPP,remaining:hold.until_ms-now}:null,
     invite:invite?{...invite,remaining:invite.expires-now}:null,players:players.results,board:board.results[0],events:inbox.results})
  }catch(e){console.error('Campus request',e.message);return fail('Campus connection interrupted. Retry shortly.',503)}

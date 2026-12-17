@@ -19,10 +19,11 @@ function buildE3(T,scene,cpu=false){
     const cube=new T.BoxGeometry(),quad=new T.PlaneGeometry(),tube=new T.CylinderGeometry(.5,.5,1,cpu?6:12),
         ball=new T.SphereGeometry(.5,cpu?6:12,cpu?4:8);
     const batches=new Map(),tmp=new T.Object3D();
+    let elevation=0;
     function piece(geo,mat,x,y,z,w,l,d,rx=0,ry=0,rz=0,cast=true){
         const key=[geo.id,mat.id,cast].join('/');
         if(!batches.has(key))batches.set(key,{geo,mat,cast,items:[]});
-        tmp.position.set(x,y,z);tmp.scale.set(w,l,d);tmp.rotation.set(rx,ry,rz);tmp.updateMatrix();
+        tmp.position.set(x,y-elevation,z);tmp.scale.set(w,l,d);tmp.rotation.set(rx,ry,rz);tmp.updateMatrix();
         batches.get(key).items.push(tmp.matrix.clone())
     }
     const box=(...v)=>piece(cube,...v);
@@ -64,6 +65,7 @@ function buildE3(T,scene,cpu=false){
         box(alum,-4.79,1.39,z+.05,.085,.16,.03)
     }
     // Courtyard elevation, split windows and the garden paths in the campus video.
+    elevation=destination.floor*3.08;
     const exterior=teachingBlockColors;
     const stucco=flat(exterior.cream),salmon=flat(exterior.salmon),ledge=flat(exterior.sill);
     const glass=flat(0x35618c),recess=flat(0x495162),snow=flat(0xfffcf9);
@@ -117,6 +119,7 @@ function buildE3(T,scene,cpu=false){
         }
         for(let j=0;j<35;j++)piece(leaf,greens[j%4],x+rand()*3-1,.13+rand()*.27,z+rand()*5-2,.35+rand()*.5,.54,.52,0,j,0,false)
     }
+    elevation=0;
     // A direct-view 16:9 display. The image is unlit so ambient light and
     // window shadows never wash out a slide. Only the surround receives light.
     const graphite=pbr(0x202932,null,.34,.48),lip=pbr(0x535d68,null,.28,.58);
@@ -128,7 +131,7 @@ function buildE3(T,scene,cpu=false){
     piece(rounded(5.068,2.931,.029,.047),graphite,0,displayY-.016,-5.195,1,1,1,h);
     box(flat(0x060b11),0,displayY,-5.173,5.004,2.834,.014);
     const screen=mesh(new T.PlaneGeometry(displayWidth,displayHeight),flat(0xffffff),0,displayY,-5.163);
-    screen.name='E-3 digital screen';
+    screen.name=destination.code+' digital screen';
     screen.material.toneMapped=false;
     screen.renderOrder=2;
     // Recessed lower speaker grille and a small power indicator.
@@ -146,7 +149,7 @@ function buildE3(T,scene,cpu=false){
         texture.wrapS=texture.wrapT=T.ClampToEdgeWrapping;
         screen.material.map=texture;screen.material.needsUpdate=true
     }
-    paint('Classroom E-3');
+    paint('Classroom '+destination.code);
     rod(dark,3.31,2.994,-5.413,.532,.105,h);mesh(new T.CircleGeometry(.235,48),flat(0xffffff,clock),3.31,2.994,-5.358);
     function sign(words,w=512){
         return flat(0xffffff,map(w,160,(g,w,l)=>{
@@ -154,7 +157,7 @@ function buildE3(T,scene,cpu=false){
             g.textAlign='center';text(g,words,w/2,l*.68,'bold 81px Arial','white',w*.91)
         }))
     }
-    face(sign('E-3',278),-3.32,2.964,-5.46,.75,.43);
+    face(sign(destination.code,278),-3.32,2.964,-5.46,.75,.43);
     rod(alum,-4.11,1.37,-4.937,.033,2.73);rod(dark,-4.11,.045,-4.937,.36,.087);
     piece(ball,gold,-4.11,2.76,-4.937,.091,.091,.091);
     const flag=map(640,400,(g,w,l)=>{
@@ -168,8 +171,8 @@ function buildE3(T,scene,cpu=false){
     mesh(cloth,fm,-3.57,2.29,-4.93).rotation.y=-.19;
     for(let x of [2.856,4.384])box(walnut,x,1.223,5.58,.119,2.446,.31);
     box(walnut,3.62,2.44,5.58,1.65,.12,.31);box(alum,3.62,.013,5.596,1.43,.021,.3);
-    face(sign('E-3',260),3.62,2.86,5.47,.74,.45,pi);
-    face(sign('SIMAD    /    E-3',640),3.62,2.84,5.73,1.6,.4);
+    face(sign(destination.code,260),3.62,2.86,5.47,.74,.45,pi);
+    face(sign('SIMAD    /    '+destination.code,640),3.62,2.84,5.73,1.6,.4);
     face(sign('SIMAD UNIVERSITY',800),3.6,1.82,7.255,2.67,.53,pi);
     const pivot=new T.Group();pivot.position.set(4.32,0,5.61);scene.add(pivot);
     function panel(m,x,y,z,w,l,d){

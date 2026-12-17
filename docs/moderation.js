@@ -6,7 +6,7 @@ const campusControls=(()=>{
  const label=i=>locks.has(i)?'Locked by '+locks.get(i):'';
  function playerButton(p){
     const line=node('p',p.name+(p.is_admin?' · Admin':'')+(p.user_id===profile.id?' · You':'')+
-       (p.inside?' · E-3':' · Campus')+(p.presenting?' · Presenting':'')+(p.hand?' · Hand raised':'')+
+       (p.inside?' · '+destination.code:' · Campus')+(p.presenting?' · Presenting':'')+(p.hand?' · Hand raised':'')+
        (p.voice?' · Mic on':'')+(p.restricted?' · Restricted':''));
     if(admin&&!p.is_admin&&p.user_id!==profile.id)
        line.append(' ',node('button','Manage',()=>select(p.user_id)));

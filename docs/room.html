@@ -3,16 +3,18 @@
 <script src="config.js?v=google1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
 <script src="google-session.js"></script><script src="hosting.js?v=google2"></script>
-<title>Classroom E-3 · Online SIMAD</title><link rel="stylesheet" href="campus.css?v=controls1">
+<title>Classroom E-3 · Online SIMAD</title><link rel="stylesheet" href="campus.css?v=rooms1">
 <body class="room">
 <header class="overlay">
 <div class="location glass"><a class="mark" href="guide.html" aria-label="Online SIMAD home"><img src="simad.png" alt="" width="34" height="34">SIMAD</a><b id="zone">Main campus</b></div>
 <div class="right"><button class="glass" id="people" title="Participants"><span id="status" role="status">Joining…</span></button><button class="glass" id="immersive" hidden aria-label="Enter full screen" title="Enter full screen"></button><button class="glass" id="exit" title="Leave classroom" aria-label="Leave classroom"></button></div>
 </header>
-<div id="world" hidden><section><h1>Classroom E-3</h1><p id="diagnostic" role="status"></p><button id="retry">Try 3D</button><div id="plan"></div></section></div>
+<div id="world" hidden><section><h1>Classroom E-3</h1><p id="diagnostic" role="status"></p><button id="retry">Try 3D</button><button id="mapRooms">Choose a classroom</button><div id="plan"></div></section></div>
 <div id="canvas-container"></div>
 <div id="loader">Entering SIMAD…</div>
-<button id="waypoint" class="glass" hidden><span>↑</span> <b>E-3</b><small></small></button>
+<dialog id="directory" aria-labelledby="directoryTitle"><button>Close</button><h2 id="directoryTitle">Classrooms</h2>
+<p id="roomHelp"></p><div id="roomList"></div></dialog>
+<button id="waypoint" aria-label="Choose a classroom" title="Choose a classroom" class="glass" hidden><span>↑</span> <b>E-3</b><small></small></button>
 <button id="presenter" class="glass" hidden></button>
 <div id="aim" hidden></div>
 <button id="stick" aria-label="Drag to walk" hidden></button>
@@ -86,13 +88,13 @@
 <label id="voiceMode"><input type="checkbox" id="backupVoice"> Use backup voice if direct audio fails</label><p id="audioInfo"></p></div>
 <button id="camera" hidden>Center view</button><p>Walk with WASD or arrows. Hold Shift to run. Click to capture the mouse, or drag to look. Escape releases the mouse. Use E at the E-3 entrance and near desks, doors or the screen. B opens the screen. The presenter and class hear each other across the room. On campus, voices are clear up to 16 metres and fade out by 32 metres. In E-3, classmates are clear up to 8 metres and fade out by 16 metres. Your mic turns off when you move between campus and class. If a direct connection fails, the class channel can relay mic audio. On touchscreens, drag the joystick and swipe to look. Tap a prompt to interact.</p><button id="finish" hidden>End lecture for everyone</button></dialog>
 <script src="crest.js"></script><script src="vendor/three.min.js"></script>
-<script src="layout.js"></script>
-<script src="art.js"></script>
-<script src="architecture.js"></script>
+<script src="layout.js?v=rooms1"></script>
+<script src="art.js?v=rooms1"></script>
+<script src="architecture.js?v=rooms1"></script>
 <script src="avatars.js?v=controls1"></script>
-<script src="courtyard.js?v=d2521e74ec"></script><script src="software.js?v=b99c1643b3"></script>
-<script src="scene.js?v=controls1"></script>
-<script src="backend.js?v=google1"></script><script src="vendor/fflate.js"></script><script src="vendor/cfb.js"></script><script src="vendor/pdf.worker.js"></script><script src="vendor/pdf.js"></script><script src="documents.js"></script><script src="slides.js"></script><script src="voice-socket.js?v=8b5c4730ce"></script><script src="relay.js?v=10ffbf5b0a"></script><script src="mic.js?v=5ce83212df"></script><script src="sound.js?v=e3319eeaba"></script><script src="account.js?v=google1"></script><script src="profile.js"></script><script src="moderation.js?v=controls1"></script><script src="live.js?v=controls1"></script><script src="app.js?v=controls1"></script></body></html>
+<script src="rooms.js"></script><script src="courtyard.js?v=rooms1"></script><script src="software.js?v=b99c1643b3"></script>
+<script src="scene.js?v=rooms1"></script>
+<script src="backend.js?v=google1"></script><script src="vendor/fflate.js"></script><script src="vendor/cfb.js"></script><script src="vendor/pdf.worker.js"></script><script src="vendor/pdf.js"></script><script src="documents.js"></script><script src="slides.js"></script><script src="voice-socket.js?v=8b5c4730ce"></script><script src="relay.js?v=10ffbf5b0a"></script><script src="mic.js?v=5ce83212df"></script><script src="sound.js?v=rooms1"></script><script src="account.js?v=google1"></script><script src="profile.js"></script><script src="moderation.js?v=rooms1"></script><script src="live.js?v=rooms1"></script><script src="app.js?v=rooms1"></script></body></html>
 
 
 

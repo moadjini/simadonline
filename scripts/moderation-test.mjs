@@ -66,5 +66,9 @@ try{
     await a('restrict',{target:next.id,minutes:15});
     DB.prepare('UPDATE movement_holds SET until_ms=0').run();
     assert.equal((await d('enter')).hold,null);
+    await a('enter',9);await d('enter',9);await c('enter',10);
+    await a('lockSeat',12);await d('claim','',undefined,400);await c('claim');
+    await a('unlockSeat',12);await d('claim');await d('release');await c('release');
+    await a('lockSeat',3);await d('seat',3,undefined,400);await c('seat',3);await a('unlockAll');await d('seat',3);
     console.log('PASS admin verification, demotion, locked seats, consent, range, account restrictions, release and expiry');
 }finally{globalThis.fetch=before}

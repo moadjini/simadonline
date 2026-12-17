@@ -1,6 +1,8 @@
 'use strict';
 const params=new URLSearchParams(location.search);
 const sid=params.get('session'),live=!sid&&!params.has('guest')&&location.protocol!=='file:',guest=!sid&&!live;
+const roomName=()=> 'Classroom '+destination.code;
+let visitors=[];
 let inCourtyard=!params.has('direct')&&!params.has('lite'),spawn=null,transitioning=false,claiming=false;
 const poses=new Map();
 let danceMode=0;
@@ -31,7 +33,7 @@ window.addEventListener('keydown',e=>{
 });
 const channels=new Map(), peers=new Map();
 let db,profile={id:'guest',display_name:'Guest'}, host=false,stream,room,seat=null,hand=false,online=[],timer;
-let deck=['Classroom E-3','Use Raise hand to signal a question. In a live session the lecturer sees your hand in People.','Sign in to join an assigned lecture. This preview is private.'], slide=0;
+let deck=[roomName(),'Use Raise hand to signal a question. In a live session the lecturer sees your hand in People.','Sign in to join an assigned lecture. This preview is private.'], slide=0;
 function notice(message){
     $('notice').textContent=message;
     clearTimeout(timer);
@@ -117,15 +119,48 @@ for(const d of document.querySelectorAll('dialog')){
     d.onclose=()=>d.querySelector('[role=alert]')?.remove();
 }
 function guide(d,angle){
-    $('waypoint').hidden=d<2.4||!inCourtyard||$('quality').value==='-1';
+    $('waypoint').hidden=!inCourtyard||$('quality').value==='-1';
     $('waypoint').querySelector('span').style.transform='rotate('+(-angle)+'rad)';
     $('waypoint').querySelector('small').textContent=Math.ceil(d)+' m'
 }
-$('waypoint').onclick=()=>notice('Follow the arrow to the covered entrance beside the roof sign. Press E or tap Enter at the doors.');
+function directory(entrance=null){
+    if(sid)return notice('Follow the arrow to your scheduled lecture in E-3.');
+    const list=$('roomList'),map=$('quality').value==='-1';
+    list.replaceChildren();
+    $('directoryTitle').textContent=entrance?.wing||'Classrooms';
+    $('roomHelp').textContent=entrance?'Choose a classroom to enter.':map?'Choose a classroom to join.':'Choose a destination, follow the arrow, then press E or tap Enter.';
+    let last='';
+    for(const door of entrance?[entrance]:campusDoors){
+        if(!entrance&&door.wing!==last)list.append(node('h3',last=door.wing));
+        for(const [key,code] of door.levels){
+            const next=classroomFor(key);
+            const count=visitors.filter(p=>p.inside&&p.class_id===key).length;
+            const button=node('button',code,()=>{
+                $('directory').close();
+                selectClass(next);
+                render();
+                if(entrance||map)travel(false);
+                else notice(code+' · '+door.wing+' · Follow the arrow')
+            });
+            button.setAttribute('aria-pressed',String(destination===next));
+            button.append(node('small',['Ground','Floor 1','Floor 2'][next.floor]+(count?' · '+count+' here':'')));
+            list.append(button)
+        }
+    }
+    openPanel('directory');
+    list.querySelector('[aria-pressed="true"]')?.scrollIntoView({block:'nearest'})
+}
+function enterDoor(door){
+    if(!sid&&door.levels.length>1)return directory(door);
+    selectClass(classroomFor(door.levels[0][0]));
+    travel(false)
+}
+$('waypoint').onclick=()=>directory();
+$('mapRooms').onclick=()=>inCourtyard?directory():travel(true);
 // Keep only names seen by this visitor during the current visit.
 const visitRoster=new Map();
 function showOffline(){
-    const present=new Set(online.map(p=>p.user_id));
+    const present=new Set((live?visitors:online).map(p=>p.user_id));
     for(const p of online){
         visitRoster.delete(p.user_id);
         visitRoster.set(p.user_id,p.name)
@@ -145,13 +180,16 @@ async function travel(outside){
     const hadMic=!!stream;
     transitioning=true;document.body.classList.add('switching');
     try{
-        if(live)await campusLive.send(outside?'campus':'enter');else if(!guest)await action(db,sid,outside?'campus':'enter');
+        if(live)await campusLive.send(outside?'campus':'enter',outside?null:destination.key);
+        else if(!guest)await action(db,sid,outside?'campus':'enter');
         room?.destroy();room=null;seat=null;inCourtyard=outside;
-        if(!live)spawn=outside?{x:6.4,z:-11.52,yaw:Math.PI+.08,pitch:-.04}:null;
+        if(!live)spawn=outside?campusExit():null;
+        if(guest){hand=false;slide=0;deck=[roomName()]}
+        if(outside){slideVersion++;currentSlide='';$('image').removeAttribute('src');$('files').value=''}
         if(!guest){stopVoice();if(!live)await refresh().catch(report)}
         graphics();spawn=null;if(live){campusLive.place();syncVoice()}
-        if(hadMic)notice((outside?'Campus':'E-3')+' · Mic off. Tap the mic to speak here.');
-        else if(!outside)notice('E-3 · Walk to the screen and press E to present.');
+        if(hadMic)notice((outside?'Campus':destination.code)+' · Mic off. Tap the mic to speak here.');
+        else if(!outside)notice(destination.code+' · Walk to the screen and press E to present.');
     }catch(e){report(e)}finally{document.body.classList.remove('switching');transitioning=false}
 }
 async function takeBoard(){
@@ -193,14 +231,26 @@ $('presentation').addEventListener('close',shrinkBoard);
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)enlargeBoard(false)});
 function render(){
     const presenting=seat===12,presenter=activePresenter(),mapMode=$('quality').value==='-1';
-    $('zone').textContent=inCourtyard?'Main campus':'Classroom E-3';
+    $('zone').textContent=inCourtyard?'Main campus':roomName();
+    document.title=$('zone').textContent+' · Online SIMAD';
+    $('waypoint').querySelector('b').textContent=destination.code;
+    $('world').querySelector('h1').textContent=roomName();
+    $('mapRooms').hidden=!!sid&&inCourtyard;
+    $('mapRooms').textContent=inCourtyard?'Choose a classroom':'Return to campus';
+    $('adminPanel').querySelector('h3').textContent=inCourtyard?'Classroom E-3':roomName();
+    const sign=$('plan').querySelector('strong');
+    if(sign)sign.textContent=destination.code+'   /   Digital screen';
+    if(live||guest){
+        $('title').textContent=roomName()+' · Digital screen';
+        $('chatTitle').textContent=inCourtyard?'Campus chat':destination.code+' · Class chat'
+    }
     $('waypoint').hidden=!inCourtyard||mapMode;
     $('presenter').hidden=inCourtyard||(!presenting&&!presenter);
     $('presenter').textContent=presenting?'Presenting · Open screen':(presenter?.name||'')+' · View screen';
     $('show').hidden=inCourtyard&&!mapMode;
     $('hand').hidden=inCourtyard&&!mapMode;
     $('release').hidden=$('publish').hidden=!presenting;
-    $('boardStatus').textContent=presenting?(guest?'Private rehearsal · Files stay on this device.':(live?'Public screen · Everyone in open E-3 can see what you share. ':'')+'When your mic is on, the whole class can hear you.'):(presenter?presenter.name+' is presenting.':'Walk to the screen and press E to take the presenter chair.');
+    $('boardStatus').textContent=presenting?(guest?'Private rehearsal · Files stay on this device.':(live?'Public screen · Everyone in '+destination.code+' can see what you share. ':'')+'When your mic is on, the whole class can hear you.'):(presenter?presenter.name+' is presenting.':'Walk to the screen and press E to take the presenter chair.');
     $('boardStatus').hidden=$('presentation').classList.contains('wide');
     $('mapConnect').hidden=!mapMode||inCourtyard||!!presenter||seat!==null;
     if(!$('mapConnect').hidden)$('boardStatus').textContent='Connect to take the presenter chair and share a document.';
@@ -292,7 +342,7 @@ function promptAction(s,active){
     el.querySelector('span').textContent=s;el.querySelector('kbd').hidden=!active;
 }
 function unavailable(e){
-    console.warn('E-3 graphics startup or rendering failed',e);
+    console.warn('Campus graphics startup or rendering failed',e);
     room?.destroy();room=null;
     const q=Number($('quality').value),message=e.message||String(e);
     if(q>=0&&q!==3&&window.E3Scene&&window.THREE&&window.softwareRenderer){
@@ -325,7 +375,7 @@ function graphics(error){
             if(!room){
                 if(!window.E3Scene)throw Error('Missing scene.js. Extract the complete app folder.');
                 room=E3Scene.start($('canvas-container'),{
-                    outside:inCourtyard,spawn,guide,enter:()=>travel(false),leave:()=>travel(true),claim:takeBoard,disconnect:leaveBoard,busy:()=>!!activePresenter(),
+                    outside:inCourtyard,spawn,guide,enter:enterDoor,leave:()=>travel(true),claim:takeBoard,disconnect:leaveBoard,busy:()=>!!activePresenter(),
                     fail:unavailable,board:()=>openPanel('presentation'),choose,notice,prompt:promptAction,
                     move:(x,z,r)=>{if(!guest){broadcast('walk',{x,z,r,outside:inCourtyard,dance:danceMode});mixVoice()}}
                 },level);

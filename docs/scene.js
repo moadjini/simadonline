@@ -5,7 +5,7 @@ function build(root,level,fail,outside=false){
     const T=window.THREE;
     if(!T)throw Error('The local Three.js engine is missing. Extract the entire folder including vendor, then retry.');
     const canvas=document.createElement('canvas');
-    canvas.setAttribute('aria-label',outside?'Interactive 3D SIMAD campus':'Interactive 3D classroom E-3');
+    canvas.setAttribute('aria-label',outside?'Interactive 3D SIMAD campus':'Interactive 3D classroom '+destination.code);
     canvas.tabIndex=0;
     let reason='';
     canvas.addEventListener('webglcontextcreationerror',e=>reason=e.statusMessage);
@@ -131,10 +131,12 @@ function controls(ctx,api){
     function target(){
         if(campusControls.frozen)return ['',null];
         if(outside){
-            const d=Math.hypot(x-schoolDoor.x,z-schoolDoor.z);
+            const door=nearClass(x,z);
             const [distance,bearing]=campusGuide(x,z);
             api.guide(distance,bearing-yaw);
-            return d<2.4?['Enter Classroom E-3',api.enter]:['',null]
+            if(!door||sid&&door!==schoolDoor)return ['',null];
+            const code=door===destination.door?destination.code:door.levels[0][1];
+            return ['Enter '+code+(door.levels.length>1&&!sid?' · Choose floor':''),()=>api.enter(door)]
         }
         if(seat===12)return ['Disconnect from screen',api.disconnect];
         if(seat!==null)return ['Stand up',()=>api.choose(seat)];

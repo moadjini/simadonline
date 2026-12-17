@@ -457,7 +457,7 @@ function bindSound(){
             label('voice',guest?'Stop mic test':'Mute microphone');
             $('voice').setAttribute('aria-pressed','true');$('micLevel').hidden=false;
             if(guest)notice('Private mic test · Only you see the level.');
-            else {await update('voice',true);notice('Mic on · '+(!inCourtyard&&seat===12?'Everyone in E-3':'Nearby voice'))}
+            else {await update('voice',true);notice('Mic on · '+(!inCourtyard&&seat===12?'Everyone in '+destination.code:'Nearby voice'))}
             applyVolume();syncVoice()
         }catch(e){
             stopVoice();

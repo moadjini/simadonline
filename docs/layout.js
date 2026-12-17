@@ -19,7 +19,7 @@ function blocked(x,z,open=false){
 function drawPlan(root,choose){
     const plan=document.createElement('div');
     plan.className='plan';
-    const board=document.createElement('strong');board.textContent='E-3   /   Digital screen';
+    const board=document.createElement('strong');board.textContent=destination.code+'   /   Digital screen';
     plan.append(board);
     desks.forEach(({label},i)=>{
         const el=document.createElement('button');el.textContent=label;
