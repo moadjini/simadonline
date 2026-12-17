@@ -333,3 +333,4 @@ console.log('PASS four shared dances and return to idle');
 }
 await import('./moderation-test.mjs');
 await import('./classrooms-test.mjs');
+await import('./halls-test.mjs');

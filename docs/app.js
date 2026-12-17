@@ -118,20 +118,24 @@ for(const d of document.querySelectorAll('dialog')){
     d.firstElementChild.onclick=()=>d.close();
     d.onclose=()=>d.querySelector('[role=alert]')?.remove();
 }
-function guide(d,angle){
+function guide(d,angle,floor){
+    if(currentHall){
+        const zone=currentHall.name+' · '+(floor?'Level '+floor:'Ground');
+        if($('zone').textContent!==zone)$('zone').textContent=zone
+    }
     $('waypoint').hidden=!inCourtyard||$('quality').value==='-1';
     $('waypoint').querySelector('span').style.transform='rotate('+(-angle)+'rad)';
     $('waypoint').querySelector('small').textContent=Math.ceil(d)+' m'
 }
-function directory(entrance=null){
+function directory(){
     if(sid)return notice('Follow the arrow to your scheduled lecture in E-3.');
     const list=$('roomList'),map=$('quality').value==='-1';
     list.replaceChildren();
-    $('directoryTitle').textContent=entrance?.wing||'Classrooms';
-    $('roomHelp').textContent=entrance?'Choose a classroom to enter.':map?'Choose a classroom to join.':'Choose a destination, follow the arrow, then press E or tap Enter.';
+    $('directoryTitle').textContent='Classrooms';
+    $('roomHelp').textContent=map?'Choose a classroom to join.':'Follow the arrow to the building, then walk to the room. Use E or tap to open doors.';
     let last='';
-    for(const door of entrance?[entrance]:campusDoors){
-        if(!entrance&&door.wing!==last)list.append(node('h3',last=door.wing));
+    for(const door of campusDoors){
+        if(door.wing!==last)list.append(node('h3',last=door.wing));
         for(const [key,code] of door.levels){
             const next=classroomFor(key);
             const count=visitors.filter(p=>p.inside&&p.class_id===key).length;
@@ -139,7 +143,7 @@ function directory(entrance=null){
                 $('directory').close();
                 selectClass(next);
                 render();
-                if(entrance||map)travel(false);
+                if(map)travel(false);
                 else notice(code+' · '+door.wing+' · Follow the arrow')
             });
             button.setAttribute('aria-pressed',String(destination===next));
@@ -150,10 +154,28 @@ function directory(entrance=null){
     openPanel('directory');
     list.querySelector('[aria-pressed="true"]')?.scrollIntoView({block:'nearest'})
 }
+function changeGallery(g,point){
+    if(transitioning||campusControls.frozen)return;
+    if(danceMode)setDance(0);
+    room?.destroy();room=null;
+    currentHall=g;spawn=point;
+    graphics();spawn=null;
+    if(live)campusLive.send('sync').catch(report);
+    mixVoice()
+}
 function enterDoor(door){
-    if(!sid&&door.levels.length>1)return directory(door);
-    selectClass(classroomFor(door.levels[0][0]));
-    travel(false)
+    const g=galleryFor(door);
+    if(galleryFor(destination.door)!==g)selectClass(classroomFor(door.levels[0][0]));
+    const {x}=g.entries.find(e=>e.door===door);
+    const direction=g.levels>1?Math.sign(x):Math.sign(x-(g.left+g.right)/2);
+    changeGallery(g,{x,z:-1.11,yaw:direction*.77,pitch:-.044,h:0})
+}
+function exitHall(door){
+    changeGallery(null,{...door.approach})
+}
+function visitClass(next){
+    if(transitioning||campusControls.frozen||sid&&next.key!==0)return;
+    selectClass(next);travel(false)
 }
 $('waypoint').onclick=()=>directory();
 $('mapRooms').onclick=()=>inCourtyard?directory():travel(true);
@@ -183,7 +205,10 @@ async function travel(outside){
         if(live)await campusLive.send(outside?'campus':'enter',outside?null:destination.key);
         else if(!guest)await action(db,sid,outside?'campus':'enter');
         room?.destroy();room=null;seat=null;inCourtyard=outside;
-        if(!live)spawn=outside?campusExit():null;
+        if(!live)spawn=outside?hallReturn():null;
+        const landing=outside&&spawn&&readHallPose(spawn.x,spawn.z);
+        currentHall=landing?.g||null;
+        if(landing)spawn={...spawn,...landing};
         if(guest){hand=false;slide=0;deck=[roomName()]}
         if(outside){slideVersion++;currentSlide='';$('image').removeAttribute('src');$('files').value=''}
         if(!guest){stopVoice();if(!live)await refresh().catch(report)}
@@ -231,7 +256,7 @@ $('presentation').addEventListener('close',shrinkBoard);
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)enlargeBoard(false)});
 function render(){
     const presenting=seat===12,presenter=activePresenter(),mapMode=$('quality').value==='-1';
-    $('zone').textContent=inCourtyard?'Main campus':roomName();
+    $('zone').textContent=inCourtyard?(currentHall?.name||'Main campus'):roomName();
     document.title=$('zone').textContent+' · Online SIMAD';
     $('waypoint').querySelector('b').textContent=destination.code;
     $('world').querySelector('h1').textContent=roomName();
@@ -343,6 +368,7 @@ function promptAction(s,active){
 }
 function unavailable(e){
     console.warn('Campus graphics startup or rendering failed',e);
+    if(currentHall&&room)spawn=room.local();
     room?.destroy();room=null;
     const q=Number($('quality').value),message=e.message||String(e);
     if(q>=0&&q!==3&&window.E3Scene&&window.THREE&&window.softwareRenderer){
@@ -369,13 +395,14 @@ function graphics(error){
     $('retry').textContent=typeof error==='string'?'Retry 3D':'Enter 3D';
     if(!lite){
         try{
-            if(room&&room.cpu!==(level===3)){room.destroy();room=null}
+            if(room&&room.cpu!==(level===3)){if(currentHall)spawn=room.local();room.destroy();room=null}
             if(level!==3)$('gpuNote').textContent='WebGL 2 · Standard 3D';
             else if(!$('gpuNote').textContent.startsWith('Using CPU'))$('gpuNote').textContent='Compatibility 3D uses the CPU. Choose Low, Medium or High to retry WebGL.';
             if(!room){
+                if(currentHall&&!spawn)spawn={x:currentHall.entries[0].x,z:-1.3,yaw:0,pitch:0};
                 if(!window.E3Scene)throw Error('Missing scene.js. Extract the complete app folder.');
                 room=E3Scene.start($('canvas-container'),{
-                    outside:inCourtyard,spawn,guide,enter:enterDoor,leave:()=>travel(true),claim:takeBoard,disconnect:leaveBoard,busy:()=>!!activePresenter(),
+                    outside:inCourtyard,hall:currentHall,spawn,guide,enter:enterDoor,exitHall,visit:visitClass,leave:()=>travel(true),claim:takeBoard,disconnect:leaveBoard,busy:()=>!!activePresenter(),
                     fail:unavailable,board:()=>openPanel('presentation'),choose,notice,prompt:promptAction,
                     move:(x,z,r)=>{if(!guest){broadcast('walk',{x,z,r,outside:inCourtyard,dance:danceMode});mixVoice()}}
                 },level);
@@ -554,6 +581,10 @@ async function enter(){
     bindProfile();bindSound();
     $('tools').hidden=false;
     $('quality').value=params.has('lite')?'-1':params.has('cpu')||location.hash==='#cpu'?'3':navigator.connection?.saveData?'0':'1';
+    if(inCourtyard&&spawn){
+        const landing=readHallPose(spawn.x,spawn.z);
+        if(landing){currentHall=landing.g;spawn={...spawn,...landing}}
+    }
     await graphics();spawn=null;
     if(live&&signedCampus&&params.has("profile")){history.replaceState(null,"","room.html?live");openEditor()}
 }

@@ -52,7 +52,7 @@ const footprints=[
 ];
 function near(dx,dz,r){return dx*dx+dz*dz<r*r}
 function outsideBlocked(x,z,m=0){
-    if(x< -16.51||z>69.45||z< -17.43)return true;
+    if(x< -16.51&&!(x>=-27.6&&z>=-12.51&&z<=-10.06)||z>69.45||z< -17.43)return true;
     if(x>(z<0?35.57:z<37.32?18.58:18.66))return true;
     if(x>15.48&&z>10&&z<25){
         if(z>24.5||z<10.64)return true;
@@ -64,7 +64,7 @@ function outsideBlocked(x,z,m=0){
         if(Math.abs(x-15.79)<.43+m&&Math.abs(Math.abs(z-17.5)-1.5)<.43+m)return true
     }
     if(x>15.22-m&&z>25&&z<37.32&&[26.38,35.76].some(t=>Math.abs(Math.abs(z-t)-1.19)<.42+m))return true;
-    if(z< -12.52&&Math.abs(x-6.4)>1.29)return true;
+    if(z< -12.52&&Math.min(Math.abs(x-6.4),Math.abs(Math.abs(x)-12.8))>1.29)return true;
     for(const [l,t,r,b] of footprints)if(x>l-.32-m&&x<r+.32+m&&z>t-.32-m&&z<b+.32+m)return true;
     if(near(x,z-20,4.56+m)||x< -15.96&&Math.abs(z-14.4)<1.42)return true;
     if((z>54||z<0)&&cars.some(([a,b,,across])=>Math.abs(x-a)<(across?2.58:1.29)+m&&Math.abs(z-b)<(across?1.29:2.58)+m))return true;
@@ -82,7 +82,7 @@ function outsideBlocked(x,z,m=0){
 function campusHeight(x,z){
     if(x>15.8&&z>10&&z<25)return .36*Math.min(1,(x-15.8)/.86);
     if(Math.hypot(x,z-20)<6.07)return .105;
-    if(z> -11.55||Math.abs(x-6.4)>1.62)return 0;
+    if(z> -11.55||Math.min(Math.abs(x-6.4),Math.abs(Math.abs(x)-12.8))>1.62)return 0;
     return .30*Math.min(1,(-11.55-z)/1.18)
 }
 let campusGrid,lastGuide;
@@ -145,7 +145,18 @@ function campusGuide(x,z){
     return aim(node.x,node.z,node.d)
 }
 
-function buildCourtyard(T,root,cpu){
+function buildCourtyard(T,root,cpu,view=null){
+    const hinges=new Map();
+    let leaf=null;
+    function hinge(x,z,a,k,w){
+        if(view)return;
+        const key=campusDoors.find(d=>Math.hypot(d.x-x,d.z-z)<.08);
+        if(!key)return;
+        const pivot=new T.Group();
+        pivot.position.set(x+k*w*Math.cos(a),0,z-k*w*Math.sin(a));root.add(pivot);
+        if(!hinges.has(key))hinges.set(key,[]);
+        hinges.get(key).push({pivot,k});leaf=pivot
+    }
     let seed=243;
     const rand=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296),pi=Math.PI;
     const cube=new T.BoxGeometry(),plane=new T.PlaneGeometry(),cylinder=new T.CylinderGeometry(.5,.5,1,16);
@@ -154,6 +165,19 @@ function buildCourtyard(T,root,cpu){
     function add(geo,m,x,y,z,w,h,d,rx=0,ry=0,rz=0){
         dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.rotation.set(rx,ry,rz);dummy.updateMatrix();
         if(frame)dummy.matrix.premultiply(frame);
+        if(view&&geo.type!=='SphereGeometry'){
+            // Reuse the actual court as the view from the gallery. Omit masonry
+            // behind its facade, including the original solid building shell.
+            const e=dummy.matrix.elements,s=Math.sin(view.a),c=Math.cos(view.a);
+            const front=s*(e[12]-view.originX)+c*(e[14]-view.originZ);
+            const extent=(Math.abs(s*e[0]+c*e[2])+Math.abs(s*e[4]+c*e[6])+Math.abs(s*e[8]+c*e[10]))/2;
+            if(front-extent<.45&&!(e[13]<.08&&geo===plane))return
+        }
+        if(leaf){
+            const obj=new T.Mesh(geo,m);
+            obj.matrix.copy(dummy.matrix);obj.matrix.setPosition(x-leaf.position.x,y,z-leaf.position.z);
+            obj.matrixAutoUpdate=false;leaf.add(obj);return
+        }
         const key=geo.id+'/'+m.id;
         if(!batch.has(key))batch.set(key,{geo,m,items:[]});
         batch.get(key).items.push(dummy.matrix.clone())
@@ -230,7 +254,7 @@ function buildCourtyard(T,root,cpu){
             for(let j=-1;j<14;j++)for(let i=-1;i<14;i++){
                 let x=i*l,y=j*l;
                 g.save();g.translate(x,y);
-                const grey=type===0||(i+j)%2===0;
+                const grey=type===0||(type===1?i:i+j)%2===0;
                 const color=grey?'hsl(26,9%,'+(78+rand()*9)+'%)':'hsl(7,35%,'+(61+rand()*12)+'%)';
                 g.fillStyle=color;g.strokeStyle='#fff7e88c';g.lineWidth=1.7;
                 if(type===2){
@@ -244,7 +268,7 @@ function buildCourtyard(T,root,cpu){
             }
             if(type===1){
                 // Alternating scalloped four-lobed tiles.
-                for(let i=-1;i<=13;i++)for(let j=-1;j<=13;j++)if((i+j)%2!==0){
+                for(let i=-1;i<=13;i++)for(let j=-1;j<=13;j++)if(i%2!==0){
                     g.save();g.translate(i*l,j*l);g.beginPath();g.moveTo(-31,-31);
                     for(let k=0;k<4;k++){
                         g.lineTo(-17,-31);g.bezierCurveTo(-14,-48,14,-48,17,-31);g.lineTo(31,-31);g.rotate(pi/2)
@@ -269,7 +293,7 @@ function buildCourtyard(T,root,cpu){
         })
     }
     // Extend paving under the full outer envelope, including both gate towers.
-    const site={west:-24,east:41,north:-24,south:73};
+    const site={west:-31,east:41,north:-24,south:73};
     const span=site.east-site.west,depth=site.south-site.north;
     ground(tile(pave(1),span*.375,depth*.375),(site.east+site.west)/2,(site.south+site.north)/2,span,depth,-.006);
     const turf=tex(768,768,(g,w,h)=>{
@@ -317,7 +341,7 @@ function buildCourtyard(T,root,cpu){
         const a=pi*(i+.5)/16,dx=3.13*Math.sin(a),dz=3.13*Math.cos(a);
         if(Math.min(Math.abs(dx),Math.abs(dz))>1.1)box(i%2?white:plinth,-4.75+dx,.061,dz,.62,.12,.125,a)
     }
-    const pavers=tile(pave(1),1.5,1.5);
+    const pavers=tile(pave(1),2.33,2.33);
     add(disc,pavers,-4.75,.073,0,3.1,3.1,1,-pi/2);
     roundBed(-4.75,0,1.39,tile(turf.clone(),1,1),24,.079);
     const plinthDisc=new T.CylinderGeometry(.5,.5,1,80);
@@ -369,6 +393,22 @@ function buildCourtyard(T,root,cpu){
     // Teaching block. Salmon reveals run through the three window floors.
     for(let i=-6;i<=6;i++){
         if(i===2)continue;
+        if(Math.abs(i)===4){
+            const x=i*3.2;
+            box(cream,x,6.9,-13.49,3.2,6.68,.98);
+            box(soffit,x,1.86,-18.12,3.22,3.77,.29);
+            box(soffit,x,3.46,-15.47,3.23,.21,5.4);
+            for(const k of [-1,1]){
+                box(cream,x+1.61*k,1.78,-15.48,.15,3.56,5.33);
+                box(plinth,x+1.53*k,.37,-15.48,.07,.26,5.34);
+                box(cream,x+1.44*k,6.86,-12.81,.34,6.76,.4)
+            }
+            box(stone,x,.145,-15.42,3.2,.30,5.34);
+            add(cube,sill,x,.112,-12.15,3.17,.084,1.24,Math.atan(.30/1.18));
+            for(const v of [-14,-16.5])box(white,x,3.33,v,.24,.05,1.21);
+            box(sill,x,10.27,-13.1,3.2,.165,1.37);
+            continue
+        }
         const x=i*3.2;
         box(cream,x,5.12,-13.49,3.2,10.24,.98);
         box(plinth,x,.19,-12.95,3.2,.38,.104);
@@ -408,6 +448,7 @@ function buildCourtyard(T,root,cpu){
     box(soffit,X+1.17,.032,-12.44,.85,.106,.63);
     box(black,X,1.53,-17.99,2.29,2.58,.14);
     for(const k of [-1,1]){
+        hinge(X,-17.9,0,k,1.065);
         const x=X+k*.536;
         box(brown,x,1.535,-17.878,1.049,2.45,.085);
         box(wood,x,1.91,-17.82,.82,1.29,.05);
@@ -415,7 +456,7 @@ function buildCourtyard(T,root,cpu){
         box(wood,x,.818,-17.821,.82,.683,.045);
         box(brown,x,.818,-17.793,.74,.591,.033);
         post(grey,X+k*.118,1.385,-17.729,.032,.424);
-        for(const l of [1.19,1.58])box(iron,X+k*.118,l,-17.765,.034,.03,.12)
+        for(const l of [1.19,1.58])box(iron,X+k*.118,l,-17.765,.034,.03,.12);leaf=null
     }
     face(sign('E-3    /    E-6    /    E-9','#0c4150',855),X,3.075,-17.925,2.36,.415);
     box(white,X,3.372,-16.6,.19,.058,1.05);
@@ -462,14 +503,26 @@ function buildCourtyard(T,root,cpu){
     arch.moveTo(-1.43,1.46);arch.lineTo(1.43,1.46);arch.lineTo(1.43,0);
     arch.absarc(0,0,1.43,0,pi,false);arch.lineTo(-1.43,1.46);
     const curve=new T.ExtrudeGeometry(arch,{depth:.32,curveSegments:10,bevelEnabled:false});
-    box(soffit,-20.6,4.65,1.5,.45,9.3,29.3);
-    for(let i=0;i<9;i++){
+    box(soffit,-20.6,4.65,3.18,.45,9.3,25.72);
+    // Walkable lane between the mosque and the end of the teaching block.
+    for(const [z,y,h] of [[-13,5.1,10.2],[-9.46,4.48,8.96]]){
+        box(cream,-24.6,y,z,9.8,h,.38);
+        box(plinth,-24.6,.19,z,9.8,.38,.44);
+        const a=z===-13?0:pi;
+        for(const x of [-22.4,-25.62])for(const v of [1.75,5.16,8.12])panes(x,v,z+.22*Math.cos(a),a,1.32,1.35)
+    }
+    box(cream,-28.16,3,-11.2,.33,6,3.66);
+    box(jade,-28.16,6,-11.2,.53,.16,3.66);
+    for(let i=1;i<9;i++){
         const z=-11.2+i*3.18;
         for(const y of [0,4.18]){
             box(cream,-18.35,2.1+y,z-1.59,.39,4.2,.33);
             box(sill,-18.35,2.37+y,z-1.59,.54,.18,.50);
             add(curve,cream,-18.51,2.54+y,z,1,1,1,0,pi/2);
-            box(brown,-20.29,y+1.7,z,.14,2.51,1.43);
+            box(sill,-20.29,y+1.7,z,.16,2.61,1.51);
+            box(glass[1],-20.19,y+1.7,z,.09,2.48,1.39);
+            box(ivory,-20.12,y+1.7,z,.092,2.48,.062);
+            box(ivory,-20.12,y+2.52,z,.092,.07,1.4);
             box(cream,-18.37,y+4.09,z,.54,.37,3.2);
             box(trim,-18.07,y+4.11,z,.08,.115,3.2);
             if(y>0){
@@ -482,10 +535,20 @@ function buildCourtyard(T,root,cpu){
             box(jade,-16.99-.27*j,.063+j*.112,z,.296,.117,.58)
         }
     }
-    box(cream,-19.15,4.2,1.5,2.84,.21,28.7);
-    box(cream,-19.15,8.8,1.5,2.9,.83,28.7);
+    // Enclose the mosque return, with the small shaded openings beside the tower.
+    box(cream,-23.66,4.38,15.74,8.99,8.76,.38);
+    box(plinth,-23.66,.22,15.96,8.99,.44,.09);
+    for(const x of [-26.62,-23.73,-20.84])for(const y of [1.94,6.15]){
+        panes(x,y,15.95,0,1.22,1.45);
+        box(sill,x,y+.94,16.23,1.66,.13,.68);
+        for(const k of [-1,1])box(cream,x+k*.74,y+.59,16.1,.12,.65,.33)
+    }
+    for(let j=0;j<6;j++)box(cream,-27.43+j*1.53,9.01,15.74,.53,.55,.48);
+    box(cream,-19.15,4.2,3.1,2.84,.21,25.46);
+    box(cream,-19.15,8.8,3.1,2.9,.83,25.46);
     box(cream,-19.15,4.48,15.82,2.86,8.9,.34);
     box(cream,-18.12,1.56,15.65,2.26,3.12,.44);
+    box(cream,-19.72,4.44,-9.56,3.37,8.89,.28);
     const mx=-17.33,mz=14.4;
     box(cream,mx,4.35,mz,2.12,8.7,2.22);
     for(const y of [.33,4.2,8.52])box(plinth,mx,y,mz,2.25,.134,2.34);
@@ -585,6 +648,7 @@ function buildCourtyard(T,root,cpu){
     box(sill,0,3.8,20,4.41,.11,.59);
     box(plinth,0,3.45,20,4.3,.55,.56);
     for(const k of [-1,1]){
+        box(plinth,k*2.75,.768,20,1.38,.015,.62);
         box(cream,k*2.08,2.37,20,.31,3.27,.76);
         box(sill,k*2.08,4.04,20,.32,.112,.82);
         face(title,0,3.45,20+k*.312,3.83,.51,k===1?0:pi);
@@ -617,10 +681,11 @@ function buildCourtyard(T,root,cpu){
         const c=Math.cos(a),s=Math.sin(a);
         box(plinth,x,y+1.21,z,1.43,2.42,.16,a);
         for(const k of [-1,1]){
+            if(y<1)hinge(x,z,a,k,.62);
             const u=x+c*k*.309,v=z-s*k*.309;
             box(brown,u+s*.074,y+1.16,v+c*.074,.603,2.32,.077,a);
             for(let j=0;j<3;j++)box(wood,u+s*.123,y+.41+j*.747,v+c*.123,.456,.59,.022,a);
-            box(brass,x+c*k*.107+s*.17,y+1.2,z-s*k*.107+c*.17,.04,.34,.06,a)
+            box(brass,x+c*k*.107+s*.17,y+1.2,z-s*k*.107+c*.17,.04,.34,.06,a);leaf=null
         }
     }
     // Plaques share the same coordinates and identifiers as the navigation mesh.
@@ -629,14 +694,14 @@ function buildCourtyard(T,root,cpu){
         const {a,x,z,levels}=door;
         const label=levels.map(([,code])=>code).join('   /   ');
         const w=[0,.72,1.42,1.92][levels.length],h=.32;
-        const y=(door.wing==='East arcade'?.36:0)+(door.wing==='Courtyard halls'?2.18:2.68);
+        const y=(door.wing==='Teaching block'?.30:0)+(door.wing==='East arcade'?.36:0)+(door.wing==='Courtyard halls'?2.18:2.68);
         const u=x+Math.sin(a)*.21,v=z+Math.cos(a)*.21;
         box(brass,u,y,v,w+.045,h+.045,.048,a);
         const plaque=sign(label,'#0c4150',Math.round(500*w));
         plaque.map.userData.signage=true;
         face(plaque,u+.028*Math.sin(a),y,v+.028*Math.cos(a),w,h,a)
     }
-    for(const x of [-12.8,12.8])doorPanel(x,-12.61,0);
+    for(const x of [-12.8,12.8])doorPanel(x,-17.9,.30);
     const lattice=paint(exterior.sill,tex(384,144,(g,w,h)=>{
         g.fillStyle='#fffaf6';g.fillRect(0,0,w,h);
         for(let j=0;j<3;j++)for(let i=0;i<8;i++){
@@ -697,6 +762,21 @@ function buildCourtyard(T,root,cpu){
     }
 
     roof(24.3,7.74,5,24.58,10.97,1.72);
+    // The return above the short canopy continues around the corner of the arcade.
+    roof(15.84,7.91,7.04,7.48,7.1,1.6);
+    for(const y of [.36,4]){
+        for(let j=0;j<3;j++){
+            const z=1.69+j*3;
+            box(cream,12.54,y+1.8,z-1.5,.39,3.66,.39);
+            box(sill,12.53,y+2.06,z-1.5,.48,.14,.5);
+            if(j===2||y>1&&j===1){
+                box(sunken,12.51,y+1.86,z,.16,2.81,2.75);
+                add(curve,cream,12.44,y+2.05,z,.96,.99,1,0,-pi/2);
+                box(lattice,12.33,y+.505,z,.18,.91,2.72);
+                box(sill,12.3,y+1,z,.34,.12,2.8)
+            }
+        }
+    }
     // The corner turns back to face the small shade tent.
     for(const y of [.36,4]){
         box(cream,14.43,y+1.73,10,3.74,3.59,.36);
@@ -718,7 +798,7 @@ function buildCourtyard(T,root,cpu){
             doorPanel(x-.61,-12.56,y+.08)
         }
     }
-    for(let i=0;i<17;i++)box(cream,-18.19,9.38,15-i*1.7,.62,.54,.49);
+    for(let i=0;i<15;i++)box(cream,-18.19,9.38,15-i*1.7,.62,.54,.49);
     // The Faculty sign faces the short, three-car court, opposite the mosque.
     box(cream,37.7,5.14,-6.34,3.4,10.28,13.54);
     box(plinth,36,.19,-6.34,.18,.38,13.54);
@@ -895,7 +975,11 @@ function buildCourtyard(T,root,cpu){
             for(const t of [-1,1])post(iron,x+s*w/2,1.33,z+t*d/2,.069,2.66);
             add(cube,canopy,x+s*(w/4+.05),3.05,z,w/2/Math.cos(a)+.22,.056,d+.42,0,0,-s*a);
             box(edge,x+s*(w/2+.18),2.52,z,.056,.21,d+.42);
-            box(iron,x,2.58,z+s*d/2,w,.065,.065)
+            box(iron,x,2.58,z+s*d/2,w,.065,.065);
+            for(const k of [-1,1]){
+                add(cube,edge,x+k*w/4,3.05,z+s*(d/2+.21),w/2/Math.cos(a)+.25,.15,.07,0,0,-k*a);
+                add(cube,iron,x+k*(w/2-.33),2.24,z+s*d/2,.93,.05,.055,0,0,-k*.79)
+            }
         }
         box(edge,x,3.467,z,.114,.09,d+.47);
         ground(shade,x+.81,z-.67,w*1.76,d*1.74,.042)
@@ -1039,5 +1123,7 @@ function buildCourtyard(T,root,cpu){
         items.forEach((t,i)=>obj.setMatrixAt(i,t));obj.castShadow=!m.isMeshBasicMaterial||!!m.alphaTest;
         obj.receiveShadow=!m.isMeshBasicMaterial;obj.userData.sky=m===sky;root.add(obj)
     }
-    return {paint(){},door:{target:0,angle:0,pivot:new T.Group()}}
+    return {paint(){},swing(key,t){
+        for(const {pivot,k} of hinges.get(key)||[])pivot.rotation.y=k*t*1.36
+    },door:{target:0,angle:0,pivot:new T.Group()}}
 }

@@ -117,6 +117,7 @@ function remoteStudents(T,scene,invalidate=()=>{}){
         const sprite=new T.Sprite(new T.SpriteMaterial({map:tex,depthWrite:false}));sprite.position.y=2.01;sprite.scale.set(1.13,.22,1);root.add(sprite);
         if(typeof inCourtyard!=='undefined'&&inCourtyard)root.position.set(campusStart.x,0,campusStart.z);
         else root.position.set(3.64,0,4.79);
+        if(typeof currentHall!=='undefined'&&currentHall&&!person.local)root.visible=false;
         sprite.visible=!person.local;
         // Stagger the gestures so simultaneous speakers don't mirror each other.
         let seed=0;
@@ -140,7 +141,7 @@ function remoteStudents(T,scene,invalidate=()=>{}){
             a.canTalk=p.voice&&!p.silenced;
             const previous=lastPose.get(p.user_id);
             if(previous){
-                a.root.position.copy(previous.root.position);a.root.rotation.copy(previous.root.rotation);
+                a.placed=previous.placed;a.root.visible=previous.root.visible;a.root.position.copy(previous.root.position);a.root.rotation.copy(previous.root.rotation);
                 a.target.copy(previous.target);a.heading=previous.heading;a.seat=previous.seat;
                 a.gesture=previous.gesture;a.stress=previous.stress;lastPose.delete(p.user_id)
             }
@@ -156,9 +157,15 @@ function remoteStudents(T,scene,invalidate=()=>{}){
     }
     function move(id,x,z,r){
         const a=all.get(id);
-        if(!a||a.seat!=null||![x,z,r].every(Number.isFinite)||(inCourtyard?outsideBlocked(x,z):blocked(x,z,true)))return;
+        if(!a||a.seat!=null||![x,z,r].every(Number.isFinite))return;
+        const p=inCourtyard?readHallPose(x,z):null;
+        if(inCourtyard?(currentHall?p?.g!==currentHall:outsideBlocked(x,z)):blocked(x,z,true)){
+            a.root.visible=false;a.placed=false;return
+        }
+        if(p)({x,z}=p);
+        a.root.visible=true;
         if(a.target.x===x&&a.target.z===z&&a.heading===r&&a.placed)return;
-        a.target.set(x,inCourtyard?campusHeight(x,z):0,z);a.heading=r;a.update=true;
+        a.target.set(x,p?p.h:inCourtyard?campusHeight(x,z):0,z);a.heading=r;a.update=true;
         if(!a.placed){a.root.position.copy(a.target);a.root.rotation.y=r;a.placed=true}
     }
     function tick(dt,t){

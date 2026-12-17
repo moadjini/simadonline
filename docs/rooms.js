@@ -2,8 +2,8 @@
 // codes pending the university directory. Angles point OUT of the doorway.
 const campusDoors=[
     ['Teaching block',6.4,-17.9,0,[[0,'E-3'],[1,'E-6'],[2,'E-9']]],
-    ['Teaching block',-12.8,-12.61,0,[[3,'E-1'],[4,'E-4'],[5,'E-7']]],
-    ['Teaching block',12.8,-12.61,0,[[6,'E-2'],[7,'E-5'],[8,'E-8']]],
+    ['Teaching block',-12.8,-17.9,0,[[3,'E-1'],[4,'E-4'],[5,'E-7']]],
+    ['Teaching block',12.8,-17.9,0,[[6,'E-2'],[7,'E-5'],[8,'E-8']]],
     ['Accountancy',35.88,-6.45,-1,[[9,'A-1'],[10,'A-2'],[11,'A-3']]],
     ['East arcade',18.93,11.5,-1,[[12,'B-1'],[13,'B-4']]],
     ['East arcade',18.93,17.5,-1,[[14,'B-2']]],

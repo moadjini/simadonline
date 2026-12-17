@@ -99,7 +99,7 @@ const campusLive=(()=>{
     const state=room?.state()||spawn||(inCourtyard?campusStart:classEntrance);
     let pose=coords(state);
     if(op==='enter'||op==='campus'){
-       spawn=op==='enter'?spawnPoint(true,visitors.filter(p=>p.class_id===destination.key)):campusExit();
+       spawn=op==='enter'?spawnPoint(true,visitors.filter(p=>p.class_id===destination.key)):hallReturn();
        pose=coords(spawn)
     }
     const now=performance.now(),serialized=JSON.stringify(pose);

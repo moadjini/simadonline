@@ -1,6 +1,6 @@
 // Vendored Three.js runs as a classic script, including under file://.
 window.E3Scene=(()=>{
-function build(root,level,fail,outside=false){
+function build(root,level,fail,outside=false,hall=null,startAt=null){
     const cpu=level===3;
     const T=window.THREE;
     if(!T)throw Error('The local Three.js engine is missing. Extract the entire folder including vendor, then retry.');
@@ -86,13 +86,13 @@ function build(root,level,fail,outside=false){
     try{
         root.replaceChildren(canvas);
         if(!root.clientWidth||!root.clientHeight)throw Error('3D viewport has zero size. Restore this window and retry.');
-        const {paint,door}=outside?buildCourtyard(T,scene,cpu):buildE3(T,scene,cpu);
-        const entrance=outside?campusStart:classEntrance;
-        camera.position.set(entrance.x,1.61,entrance.z);camera.rotation.set(entrance.pitch,entrance.yaw,0);
+        const {paint,door,swing}=hall?buildGallery(T,scene,cpu,hall):outside?buildCourtyard(T,scene,cpu):buildE3(T,scene,cpu);
+        const entrance=startAt||(outside?campusStart:classEntrance);
+        camera.position.set(entrance.x,1.61+(entrance.h||0),entrance.z);camera.rotation.set(entrance.pitch,entrance.yaw,0);
         quality(level);draw();
         if(typeof ResizeObserver!=='undefined'){observer=new ResizeObserver(resize);observer.observe(root)}
         else on(window,'resize',resize);
-        return {T,scene,camera,canvas,paint:(...args)=>{paint(...args);dirty=true},door,quality,destroy,on,resize,
+        return {T,scene,camera,canvas,swing,paint:(...args)=>{paint(...args);dirty=true},door,quality,destroy,on,resize,
             dirty:()=>dirty||fastFrame,draw,updateShadow(){sun.shadow.needsUpdate=true;dirty=true},
             loop(fn){
                 function frame(t){
@@ -111,15 +111,22 @@ function preview(root){
     ctx.loop(()=>{if(ctx.dirty())ctx.draw()});
 }
 function start(root,api,level){
-    const ctx=build(root,level,api.fail,api.outside);
+    const ctx=build(root,level,api.fail,api.outside,api.hall,api.spawn);
     try{return controls(ctx,api)}catch(e){ctx.destroy();throw e}
 }
 function controls(ctx,api){
     const {T,scene,camera,canvas,on,door}=ctx;
     const outside=api.outside,entrance=api.spawn||(outside?campusStart:classEntrance);
-    const collides=outside?outsideBlocked:blocked;
+    const hall=api.hall;
+    let height=entrance.h||0,swinging=null;
+    const collides=hall?(x,z)=>hallSurface(hall,x,z,height)===null:outside?outsideBlocked:blocked;
+    const position=()=>hall?hallPose(hall,x,z,height):{x,z};
+    function through(key,action){
+        if(swinging||transitioning)return;
+        clear();swinging={key,action,time:0}
+    }
     let x=entrance.x,z=entrance.z,yaw=entrance.yaw,pitch=entrance.pitch,look=yaw,tilt=pitch;
-    let rise=0,vx=0,vz=0,eye=1.61,seat=null,standAt=null,paused=false,drag=null,sx=0,sy=0;
+    let rise=height,vx=0,vz=0,eye=1.61,seat=null,standAt=null,paused=false,drag=null,sx=0,sy=0;
     let last=performance.now(),sent=0,phase=0,still=true,prevHint='',wasWalking=false;
     const people=remoteStudents(T,scene,()=>{still=false}),keys=new Set(),stick=$('stick');
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -129,18 +136,28 @@ function controls(ctx,api){
     const locked=()=>document.pointerLockElement===canvas;
     function unlock(){clear();if(locked())document.exitPointerLock()}
     function target(){
-        if(campusControls.frozen)return ['',null];
+        if(campusControls.frozen||swinging)return ['',null];
+        if(hall){
+            const [distance,bearing]=hallGuide(hall,x,z,height);
+            api.guide(distance,bearing-yaw,Math.round(height/storey));
+            const hit=hallDoor(hall,x,z,height);
+            if(hit?.exit&&Math.cos(yaw)<.35)return ['Exit to campus',()=>through(hit.exit,()=>api.exitHall(hit.exit))];
+            if(hit?.room&&Math.cos(yaw)>-.35){
+                if(sid&&hit.room.key!==0)return ['Scheduled lecture in E-3',null];
+                return ['Enter '+hit.room.code,()=>through(hit.room,()=>api.visit(hit.room))]
+            }
+            return ['',null]
+        }
         if(outside){
             const door=nearClass(x,z);
             const [distance,bearing]=campusGuide(x,z);
             api.guide(distance,bearing-yaw);
-            if(!door||sid&&door!==schoolDoor)return ['',null];
-            const code=door===destination.door?destination.code:door.levels[0][1];
-            return ['Enter '+code+(door.levels.length>1&&!sid?' · Choose floor':''),()=>api.enter(door)]
+            if(!door||sid&&door!==schoolDoor||Math.cos(yaw-door.a)<-.38)return ['',null];
+            return ['Open '+door.wing,()=>through(door,()=>api.enter(door))]
         }
         if(seat===12)return ['Disconnect from screen',api.disconnect];
         if(seat!==null)return ['Stand up',()=>api.choose(seat)];
-        if(z>6.04)return ['Return to campus',api.leave];
+        if(z>6.04||door.angle>1.54&&z>5.21&&Math.abs(x-3.62)<.88)return ['Return to corridor',api.leave];
         if((Math.cos(yaw)<-.1||z>5.11)&&z>4.30&&Math.abs(x-3.62)<1.32&&Math.abs(z-5.6)<1.52){
             const closing=!!door.target;
             if(Math.abs(z-5.6)<.31|| (z>5.25&&Math.hypot(x-4.32,z-5.61)<1.435))
@@ -248,6 +265,15 @@ function controls(ctx,api){
         const dt=Math.min(outside && canvas.dataset.engine==='software' ? .23 : .08,Math.max(0,(now-last)/1000));last=now;
         if(paused||document.hidden)return;
         if(modal())clear();
+        if(swinging){
+            clear();
+            const t=Math.min(1,(swinging.time+=dt)/.44);
+            ctx.swing?.(swinging.key,t*t*(3-2*t));still=false;
+            if(t===1){
+                const {action,key}=swinging;
+                swinging=null;ctx.swing?.(key,0);action();return
+            }
+        }
         if(campusControls.frozen){keys.clear();vx=vz=0;resetStick()}
         const a=sx+axis('KeyD','ArrowRight')-axis('KeyA','ArrowLeft');
         const b=sy+axis('KeyS','ArrowDown')-axis('KeyW','ArrowUp');
@@ -262,6 +288,14 @@ function controls(ctx,api){
         const open=door.angle>1.54&&door.target>1.54;
         const n=Math.max(1,Math.ceil(Math.hypot(vx,vz)*dt/.07));
         for(let i=0;i<n;i++){
+            if(hall){
+                const u=x+vx*dt/n,v=z+vz*dt/n;
+                const hx=hallSurface(hall,u,z,height);
+                if(hx!==null){x=u;height=hx}
+                const hz=hallSurface(hall,x,v,height);
+                if(hz!==null){z=v;height=hz}
+                continue
+            }
             if(!collides(x+vx*dt/n,z,open))x+=vx*dt/n;
             if(!collides(x,z+vz*dt/n,open))z+=vz*dt/n;
         }
@@ -274,12 +308,12 @@ function controls(ctx,api){
         phase+=distance*8;
         eye+=((seat===null?1.61:1.185)-eye)*(reduced?1:1-Math.exp(-13*dt));
         const bob=walking&&!reduced?.016*Math.sin(phase):0;
-        if(outside)rise+=(campusHeight(x,z)-rise)*(reduced?1:1-Math.exp(-18*dt));
+        if(outside)rise+=((hall?height:campusHeight(x,z))-rise)*(reduced?1:1-Math.exp(-18*dt));
         const y=eye+bob+rise;
         const changed=Math.abs(camera.position.y-y)+Math.abs(camera.rotation.y-yaw)+Math.abs(camera.rotation.x-pitch)>.00001;
         camera.position.set(x,y,z);camera.rotation.set(pitch,yaw,0);
         if(danceMode){
-            people.move('local-dancer',x,z,yaw+Math.PI);
+            const local=position();people.move('local-dancer',local.x,local.z,yaw+Math.PI);
             // Find a front or side angle that stays inside the walkable space.
             let best=0,view=yaw;
             for(const turn of [0,.72,-.72,1.55,-1.55,Math.PI]){
@@ -292,7 +326,7 @@ function controls(ctx,api){
             camera.position.set(x-best*Math.sin(view),rise+1.32,z-best*Math.cos(view));
             camera.lookAt(x,rise+.98,z)
         }
-        if(now-sent>(walking||changed?125:1200)||wasWalking&&!walking){api.move(x,z,yaw+Math.PI);sent=now}
+        if(now-sent>(walking||changed?125:1200)||wasWalking&&!walking){const p=position();api.move(p.x,p.z,yaw+Math.PI);sent=now}
         wasWalking=walking;
         const moving=people.tick(dt,now);
         hint();
@@ -305,7 +339,7 @@ function controls(ctx,api){
         sync(list){people.sync(list);still=false},
         move(...args){people.move(...args);still=false},
         reset(){look=yaw=seat===12?-2.81:seat===null?entrance.yaw:Math.atan2(x,z+5.25);tilt=pitch=-.09;still=false},
-        state:()=>({outside,x,z,eye,yaw,pitch,seat,door:door.angle,locked:locked()})}
+        local:()=>({x,z,h:height,yaw,pitch}),state:()=>({outside,...position(),eye,yaw,pitch,seat,door:door.angle,locked:locked()})}
 }
 return {start,preview}
 })();
